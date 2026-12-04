@@ -1,0 +1,548 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ma Boutique</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E🛍️%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="theme.css">
+</head>
+<body>
+<header><div class="bar">
+  <div class="logo" id="nom">Ma Boutique</div>
+  <nav><button class="btn alt" id="bCompte">Se connecter</button> <button class="btn" id="bPanier">Panier (<span id="nb">0</span>)</button></nav>
+</div></header>
+<section class="hero">
+  <div class="in">
+    <div>
+      <h1><span><i style="--n:0">Le marché</i></span><span><i style="--n:1">où tout se trouve,</i></span><span><i style="--n:2">payé par</i></span><span><i style="--n:3">Mobile Money</i></span></h1>
+      <p class="intro">Mode, électronique, maison, alimentation et bien plus, proposés par M.D Market et par des vendeurs partenaires. Livraison près de chez toi, lien instantané pour le digital.</p>
+      <div class="cta"><a class="btn" href="#catalogue">Voir les produits</a> <button class="btn guide" data-guide>Comment commander ?</button> <button class="btn alt" data-livreur>Trouver un livreur</button> <a class="btn alt" href="vendeur.html">Devenir vendeur</a> <a class="btn alt" id="wa" href="#" target="_blank" rel="noopener">Écrire sur WhatsApp</a></div>
+    </div>
+    <div class="hv" aria-hidden="true">
+      <div class="hv-ph hv-main" data-e="🛍️"><img src="images/hero1.jpg" alt="" onerror="this.remove()"></div>
+      <div class="hv-ph hv-s1" data-e="👕"><img src="images/hero2.jpg" alt="" onerror="this.remove()"></div>
+      <div class="hv-ph hv-s2" data-e="🔌"><img src="images/hero3.jpg" alt="" onerror="this.remove()"></div>
+      <div class="hv-card c1"><i>✓</i><div><b>Paiement validé</b><span>Commande payée sur M.D Market</span></div></div>
+      <div class="hv-card c2"><i>🛵</i><div><b>Livraison</b><span>Livreurs près de chez toi</span></div></div>
+    </div>
+  </div>
+</section>
+<div class="trust"><div><i>📲</i><b>Paiement Mobile Money</b><span>Orange, Moov, Telecel</span></div><div><i>🛵</i><b>Livreurs partenaires</b><span>Près de chez toi</span></div><div><i>⚡</i><b>Digital instantané</b><span>Lien dès le paiement validé</span></div><div><i>🧾</i><b>Preuve d’achat</b><span>Vérifiable par le livreur</span></div></div>
+<main>
+  <section class="pubs" id="pubs" hidden aria-label="Promotions"></section>
+  <h2 class="titre">Parcourir les catégories</h2>
+  <div class="cats" id="cats"></div>
+  <h2 class="titre" id="catalogue">Nos produits</h2>
+  <div class="outils">
+    <div class="filtres" id="filtres">
+      <button data-t="" class="on">Tout</button><button data-t="vetement">Vêtements</button><button data-t="electronique">Électronique</button><button data-t="digital">Digital</button>
+    </div>
+    <select id="tri" aria-label="Trier les produits"><option value="new">Plus récents</option><option value="asc">Prix croissant</option><option value="desc">Prix décroissant</option></select>
+    <input id="rech" type="search" placeholder="Rechercher un produit" aria-label="Rechercher un produit">
+    <div class="vsearch"><input id="rechV" type="search" placeholder="Chercher un vendeur" aria-label="Chercher un vendeur" autocomplete="off"><div id="resV" class="vres hide"></div></div><span id="chipV"></span>
+  </div>
+  <div id="grille" class="grille"></div>
+</main>
+<footer><div class="bar">
+  <div><div class="logo" id="fnom"></div><p class="note" style="color:#aab5ae">Vêtements, électronique et produits digitaux.</p></div>
+  <div><a id="wa2" href="#" target="_blank" rel="noopener">WhatsApp</a><br><a id="mail" href="#">Email</a></div>
+  <div><a href="legal.html#cgv">Conditions de vente</a><br><a href="legal.html#confidentialite">Confidentialité</a><br><a href="legal.html#mentions">Mentions légales</a><br><a href="vendeur.html">Vendre sur M.D Market</a><br><a href="#" id="lVerif">Vérifier un colis (livreurs)</a></div>
+</div></footer>
+<button class="fab" data-guide>❓ <span>Comment commander</span></button>
+<div id="toast" role="status"></div>
+<dialog id="dProduit"></dialog>
+<dialog id="dPanier"></dialog>
+<dialog id="dCompte"></dialog>
+<dialog id="dPaie"></dialog>
+<dialog id="dPreuve"></dialog>
+<dialog id="dGuide"></dialog>
+<dialog id="dLivreur"></dialog>
+<dialog id="dVerif"><div class="dh"><h2>Vérifier un colis</h2><button class="x" aria-label="Fermer">×</button></div>
+  <p class="note">Pour les livreurs : saisis la référence et le code montrés par le client.</p>
+  <form id="fVerif"><input name="reference" placeholder="Référence (CMD-…)" aria-label="Référence" required><input name="code" placeholder="Code de retrait" aria-label="Code de retrait" required><button class="btn full">Vérifier</button></form>
+  <div id="resVerif" style="margin-top:12px"></div></dialog>
+
+<script>
+const API = location.protocol === "file:" || location.port === "5500" ? "http://127.0.0.1:8000" : ""; // adresse du backend
+const BOUTIQUE = {nom:"M.D Market", whatsapp:"22600000000", email:"contact@exemple.com"}; // à modifier (WhatsApp : indicatif pays, sans +)
+const NOMS = {vetement:"Vêtement", electronique:"Électronique", digital:"Produit digital"};
+const STATUT = {en_attente:"En attente de paiement", a_verifier:"Paiement en cours de vérification", paye:"Payée", expedie:"Expédiée", livre:"Livrée", annule:"Annulée"};
+const ICONE = {vetement:"👕", electronique:"🔌", digital:"💾"};
+const $ = s => document.querySelector(s);
+const fcfa = n => n.toLocaleString("fr-FR") + " FCFA";
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const head = t => `<div class="dh"><h2>${t}</h2><button class="x" aria-label="Fermer">×</button></div>`;
+let session = JSON.parse(localStorage.getItem("session") || "null"), tous = [], produits = [], filtre = "", panier = JSON.parse(localStorage.getItem("panier") || "[]");
+
+async function api(path, opts) {
+  const r = await fetch(API + path, {headers:{"Content-Type":"application/json", ...(session ? {Authorization:"Bearer " + session.token} : {})}, ...opts});
+  const d = await r.json().catch(() => ({}));
+  if (r.status === 401 && session && !path.startsWith("/auth/")) { session = null; localStorage.removeItem("session"); majCompte(); }
+  if (!r.ok) throw new Error(typeof d.detail === "string" ? d.detail : "Vérifie les informations saisies et réessaie.");
+  return d;
+}
+function save() {
+  localStorage.setItem("panier", JSON.stringify(panier));
+  const n = panier.reduce((s, i) => s + i.quantite, 0), el = $("#nb");
+  if (n > +el.textContent) { el.classList.remove("bump"); void el.offsetWidth; el.classList.add("bump"); }
+  el.textContent = n;
+}
+const stockTotal = p => p.type === "digital" ? Infinity : p.type === "vetement" ? p.variantes.reduce((s, v) => s + v.stock, 0) : (p.stock ?? 0);
+const imgUrl = u => u.startsWith("/") ? API + u : u;
+const visuel = p => p.image_url ? `<img src="${esc(imgUrl(p.image_url))}" alt="${esc(p.nom)}">` : ICONE[p.type];
+const libelle = v => [v.taille, v.couleur].filter(Boolean).join(", ");
+
+async function charger() {
+  if (!tous.length) $("#grille").innerHTML = '<div class="sk"></div>'.repeat(8);
+  try {
+    if (!tous.length) { tous = await api("/produits"); await chargerCategoriesFront(); afficherCategories(); }
+    produits = tous.filter(p => (!filtre || p.categorie === filtre) && (!vendeurSel || p.vendeur_id === vendeurSel) && p.nom.toLowerCase().includes(($("#rech").value || "").toLowerCase()));
+    const ordre = $("#tri").value;
+    produits.sort((a, b) => ordre === "asc" ? a.prix - b.prix : ordre === "desc" ? b.prix - a.prix : b.id - a.id);
+    synchroPanier();
+    $("#grille").innerHTML = produits.length ? produits.map(p => `
+      <button class="carte${stockTotal(p) === 0 ? " off" : ""}" data-id="${p.id}">
+        <span class="vis">${visuel(p)}</span><span class="prix">${fcfa(p.prix)}</span>
+        <span class="inf"><b>${esc(p.nom)}</b><span class="cat">${esc(p.vendeur ? p.vendeur.boutique : "M.D Market")}</span>${badge(p)}${stockTotal(p) === 0 ? '<span class="tag">Épuisé</span>' : ""}</span>
+      </button>`).join("") : '<p class="vide">Aucun produit ne correspond pour le moment.</p>';
+    reveler();
+  } catch {
+    $("#grille").innerHTML = '<p class="err">Le serveur ne répond pas. Lance le backend avec : uvicorn main:app --reload</p>';
+  }
+}
+
+function ouvrirProduit(id) {
+  const p = tous.find(x => x.id === id), d = $("#dProduit");
+  activite("produit_vu", p.nom);
+  const vars = p.type === "vetement" ? '<div id="choix"></div><input type="hidden" id="pv"><p class="err" id="errChoix"></p>' : "";
+  const qte = p.type === "digital" ? '<p class="note">Lien de téléchargement envoyé après paiement (valable 48 h).</p>' : '<label>Quantité<input id="pq" type="number" min="1" max="20" value="1"></label>';
+  d.innerHTML = head(esc(p.nom)) + `<div class="vis big">${visuel(p)}</div><p class="note">Vendu par <b>${esc(p.vendeur ? p.vendeur.boutique : "M.D Market")}</b>${p.vendeur && p.vendeur.ville ? ", " + esc(p.vendeur.ville) : ""}</p><p>${esc(p.description)}</p><p><span class="prix">${fcfa(p.prix)}</span></p>` +
+    (stockTotal(p) === 0 ? '<p class="err">Ce produit est épuisé.</p>' : vars + qte + '<button class="btn full" id="ajout">Ajouter au panier</button>') + `<div id="cv"><button class="btn alt full" data-contact-v="${p.vendeur ? p.vendeur.id : 0}" data-produit="${esc(p.nom)}">💬 Contacter le vendeur</button></div>` + similaires(p);
+  if (!d.open) d.showModal();
+  d.scrollTop = 0;
+  if (p.type === "vetement") choisirVariante(p);
+  const a = $("#ajout");
+  if (a) a.onclick = () => {
+    if (p.type === "vetement" && !$("#pv").value) { $("#errChoix").textContent = "Choisis ta taille et ta couleur."; return; }
+    const vid = p.type === "vetement" ? +$("#pv").value : null;
+    const q = p.type === "digital" ? 1 : Math.max(1, Math.min(20, +$("#pq").value || 1));
+    const ex = panier.find(i => i.produit_id === id && i.variante_id === vid);
+    if (!ex) panier.push({produit_id:id, variante_id:vid, quantite:q, nom:p.nom, prix:p.prix, type:p.type, image:p.image_url || "", vendeur:p.vendeur ? p.vendeur.boutique : "M.D Market", detail:vid ? libelle(p.variantes.find(v => v.id === vid)) : ""});
+    else if (p.type !== "digital") ex.quantite = Math.min(20, ex.quantite + q);
+    save(); d.close(); toast(p.nom + " ajouté au panier"); activite("panier_ajout", p.nom);
+  };
+}
+
+function ouvrirPanier() {
+  const d = $("#dPanier");
+  if (!panier.length) d.innerHTML = head("Mon panier") + '<div class="vide-ec"><span>🛒</span><b>Ton panier est vide</b><p class="note">Choisis un produit pour commencer.</p><button class="btn" data-fermer-panier>Voir les produits</button></div>';
+  else {
+    const total = panier.reduce((s, i) => s + i.prix * i.quantite, 0), nb = panier.reduce((s, i) => s + i.quantite, 0), livr = panier.some(i => i.type !== "digital");
+    d.innerHTML = head(`Mon panier <small class="note">(${nb})</small>`) + panier.map((i, k) => `
+      <div class="lig" style="--n:${k}">
+        <div class="mini">${i.image ? `<img src="${esc(imgUrl(i.image))}" alt="">` : ICONE[i.type]}</div>
+        <div class="li-info"><b>${esc(i.nom)}</b><span class="note">${esc([i.detail, i.vendeur].filter(Boolean).join(", "))}</span><b>${fcfa(i.prix * i.quantite)}</b></div>
+        <div class="q">${i.type === "digital" ? "" : `<button data-m="${k}" aria-label="Moins">−</button><span>${i.quantite}</span><button data-p="${k}" aria-label="Plus">+</button>`}<button data-r="${k}" aria-label="Retirer">×</button></div>
+      </div>`).join("") +
+      `<div class="bas"><p class="tot"><span>Total</span><b>${fcfa(total)}</b></p>
+      ${session ? `<form id="fCmd">
+        <p class="note">Commande au nom de ${esc(session.nom)}. Le paiement se fait par Mobile Money.</p>
+        ${livr ? '<input name="adresse" placeholder="Adresse de livraison" aria-label="Adresse de livraison" required>' : ""}
+        <button class="btn full" id="payer">Payer ${fcfa(total)}</button><p class="err" id="err"></p>
+      </form>` : `<p class="note">Connecte-toi ou crée un compte pour payer ta commande.</p><button class="btn full" data-compte>Se connecter ou créer un compte</button>`}</div>`;
+  }
+  if (!d.open) d.showModal();
+}
+
+$("#grille").onclick = e => { const c = e.target.closest(".carte"); if (c) ouvrirProduit(+c.dataset.id); };
+$("#filtres").onclick = e => {
+  const b = e.target.closest("button"); if (!b) return;
+  filtre = b.dataset.t;
+  document.querySelectorAll("#filtres button").forEach(x => x.classList.toggle("on", x === b));
+  charger();
+};
+$("#bPanier").onclick = ouvrirPanier;
+$("#bCompte").onclick = () => ouvrirCompte();
+$("#dPanier").onclick = e => {
+  if (e.target.closest("[data-compte]")) { apresAuth = true; $("#dPanier").close(); ouvrirCompte(); return; }
+  const b = e.target.closest("button[data-m],button[data-p],button[data-r]"); if (!b) return;
+  const k = +(b.dataset.m ?? b.dataset.p ?? b.dataset.r), i = panier[k];
+  if (b.dataset.m !== undefined) i.quantite = Math.max(1, i.quantite - 1);
+  else if (b.dataset.p !== undefined) i.quantite = Math.min(20, i.quantite + 1);
+  else panier.splice(k, 1);
+  save(); ouvrirPanier();
+};
+document.addEventListener("click", e => { if (e.target.classList.contains("x")) e.target.closest("dialog").close(); });
+
+document.addEventListener("submit", async e => {
+  e.preventDefault();
+  if (e.target.id === "fCmd") {
+    const f = Object.fromEntries(new FormData(e.target)), btn = $("#payer"), err = $("#err");
+    btn.disabled = true; err.textContent = "";
+    try {
+      const lignes = panier.map(({produit_id, variante_id, quantite}) => ({produit_id, variante_id, quantite}));
+      const r = await api("/commandes", {method:"POST", body:JSON.stringify({...f, lignes})});
+      panier = []; save();
+      if (r.paiement_url.startsWith("TEST:")) $("#dPanier").innerHTML = head("Commande créée") + `<p>Référence : <b>${esc(r.reference)}</b></p><p class="note">Mode test : le paiement est simulé, aucun argent n’est débité.</p>`;
+      else if (r.paiement_url.startsWith("MANUEL:")) { $("#dPanier").close(); ouvrirPaiement(r.reference, r.total); }
+      else location.href = r.paiement_url;
+    } catch (x) { err.textContent = x.message; btn.disabled = false; }
+  }
+  if (e.target.id === "fSuivi") {
+    const f = e.target;
+    try {
+      const r = await api(`/commandes/${encodeURIComponent(f.reference.value.trim())}?telephone=${encodeURIComponent(f.telephone.value.trim())}`);
+      $("#resSuivi").innerHTML = `<p>Statut : <b>${esc(STATUT[r.statut] || r.statut)}</b>, total ${fcfa(r.total)}</p>` +
+        r.telechargements.map(t => `<a class="btn full" href="${API}${esc(t.lien)}">Télécharger ${esc(t.produit)}</a>`).join("");
+    } catch (x) { $("#resSuivi").innerHTML = `<p class="err">${esc(x.message)}</p>`; }
+  }
+});
+
+const io = "IntersectionObserver" in window ? new IntersectionObserver(es => es.forEach(e => {
+  if (e.isIntersecting) { e.target.classList.remove("pre"); io.unobserve(e.target); }
+}), {threshold: .1}) : null;
+function reveler() { // les produits apparaissent l'un après l'autre en défilant
+  if (!io || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  document.querySelectorAll(".carte").forEach((c, i) => { c.style.transitionDelay = (i % 4) * 70 + "ms"; c.classList.add("pre"); io.observe(c); });
+}
+let apresAuth = false;
+function majCompte() { $("#bCompte").textContent = session ? "Bonjour, " + session.nom.split(" ")[0] + (nonLues ? " 🔔" + nonLues : "") : "Se connecter"; }
+function ouvrirCompte(mode = "connexion") {
+  const d = $("#dCompte");
+  if (session) return rendreCompte(d);
+  const champ = (n, ph, type, extra = "") => `<input name="${n}" type="${type}" placeholder="${ph}" aria-label="${ph}" ${extra} required>`;
+  d.innerHTML = head(mode === "connexion" ? "Se connecter" : "Créer un compte") + (mode === "connexion"
+    ? `<form id="fConnexion">${champ("email", "Email", "email", 'autocomplete="email"')}${champ("mot_de_passe", "Mot de passe", "password", 'autocomplete="current-password"')}
+       <button class="btn full">Se connecter</button><p class="err" id="errA"></p></form>
+       <p class="note">Pas encore de compte ? <a href="#" data-mode="inscription">Créer un compte</a></p>`
+    : `<form id="fInscription">${champ("nom", "Nom complet", "text", 'autocomplete="name" minlength="2"')}${champ("email", "Email", "email", 'autocomplete="email"')}
+       ${champ("telephone", "Téléphone Mobile Money", "tel", 'autocomplete="tel" minlength="6"')}${champ("mot_de_passe", "Mot de passe (8 caractères minimum)", "password", 'autocomplete="new-password" minlength="8"')}
+       <label style="display:flex;gap:8px;align-items:flex-start;font-weight:400;font-size:14px"><input type="checkbox" name="conditions" required style="width:auto;margin-top:4px"><span>J’accepte les <a href="legal.html#cgv" target="_blank">conditions de vente</a> et la <a href="legal.html#confidentialite" target="_blank">politique de confidentialité</a>.</span></label>
+       <button class="btn full">Créer mon compte</button><p class="err" id="errA"></p></form>
+       <p class="note">Déjà un compte ? <a href="#" data-mode="connexion">Se connecter</a></p>`);
+  if (!d.open) d.showModal();
+}
+async function rendreCompte(d) {
+  const ini = session.nom.trim().split(/\s+/).map(x => x[0]).slice(0, 2).join("").toUpperCase();
+  d.innerHTML = head("Mon compte") + `
+    <div class="profil"><span class="avatar">${esc(ini)}</span><div><b>${esc(session.nom)}</b><span class="note">Client M.D Market</span></div></div>
+    <div id="mesNotifs"></div>
+    <h3 class="sect">Mes commandes</h3><div id="mesCmd" class="note">Chargement…</div>
+    <h3 class="sect">Historique de mes activités</h3><div id="monHisto" class="note">Chargement…</div>
+    <details class="mdp"><summary>Changer mon mot de passe</summary>
+      <form id="fMdp"><input name="ancien" type="password" placeholder="Mot de passe actuel" aria-label="Mot de passe actuel" autocomplete="current-password" required>
+      <input name="nouveau" type="password" placeholder="Nouveau mot de passe (8 caractères minimum)" aria-label="Nouveau mot de passe" autocomplete="new-password" minlength="8" required>
+      <button class="btn full">Modifier</button><p id="errM" class="err"></p></form></details>
+    <button class="btn alt full" id="deco">Se déconnecter</button>`;
+  if (!d.open) d.showModal();
+  try {
+    const cs = await api("/mes-commandes");
+    $("#mesCmd").innerHTML = cs.length ? cs.map((c, k) => `<div class="cmde" style="--n:${k}">
+      <div class="cmde-t"><b>${esc(c.reference)}</b><span class="pill ${esc(c.statut)}">${esc(STATUT[c.statut] || c.statut)}</span></div>
+      <small>${c.articles.map(esc).join(", ")}</small>
+      <div class="cmde-b"><b>${fcfa(c.total)}</b><span>
+        ${c.statut === "en_attente" ? `<button class="btn" data-payer="${esc(c.reference)}" data-total="${c.total}">Payer</button>` : ""}
+        ${["paye", "expedie", "livre"].includes(c.statut) ? `<button class="btn alt" data-preuve="${esc(c.reference)}">Preuve d’achat</button>${c.physique ? '<button class="btn" data-livreur>Trouver un livreur</button>' : ""}` : ""}</span></div>
+      ${c.statut !== "annule" ? (c.groupes || []).map(g => contactVendeur(g, c.reference)).join("") : ""}${c.telechargements.map(t => `<a class="dl" href="${API}${esc(t.lien)}">⬇ Télécharger ${esc(t.produit)}</a>`).join("")}</div>`).join("") : "Aucune commande pour le moment.";
+  } catch (x) { if ($("#mesCmd")) $("#mesCmd").textContent = x.message; }
+  try {
+    const hs = await api("/mon-historique");
+    $("#monHisto").innerHTML = hs.length ? hs.map(h => `<div class="cmd"><small>${esc(new Date(h.cree_le).toLocaleString("fr-FR", {dateStyle:"short", timeStyle:"short"}))}</small><br>${esc(texteActivite(h))}</div>`).join("") : "Aucune activité pour le moment.";
+  } catch (x) { if ($("#monHisto")) $("#monHisto").textContent = x.message; }
+  afficherNotifs();
+}
+document.addEventListener("click", async e => {
+  const m = e.target.closest("[data-mode]");
+  if (m) { e.preventDefault(); ouvrirCompte(m.dataset.mode); }
+  if (e.target.id === "deco") {
+    try { await api("/auth/deconnexion", {method:"POST"}); } catch { /* déconnexion locale quand même */ }
+    session = null; localStorage.removeItem("session"); majCompte(); $("#dCompte").close();
+  }
+});
+document.addEventListener("submit", async e => {
+  const id = e.target.id; if (id !== "fConnexion" && id !== "fInscription") return;
+  const err = $("#errA"), btn = e.target.querySelector("button"), f = Object.fromEntries(new FormData(e.target));
+  err.textContent = ""; btn.disabled = true;
+  try {
+    const r = await api(id === "fConnexion" ? "/auth/connexion" : "/auth/inscription", {method:"POST", body:JSON.stringify(f)});
+    session = {token:r.token, nom:r.nom}; localStorage.setItem("session", JSON.stringify(session)); majCompte();
+    $("#dCompte").close();
+    if (apresAuth) { apresAuth = false; ouvrirPanier(); }
+  } catch (x) { err.textContent = x.message; btn.disabled = false; }
+});
+const ACTIVITES = {inscription:"Création du compte", connexion:"Connexion", produit_vu:"A consulté", panier_ajout:"A ajouté au panier :", commande_creee:"Commande créée :", paiement_declare:"Paiement déclaré pour la commande", paiement_refuse:"Paiement refusé pour la commande", mot_de_passe_change:"Mot de passe modifié", mot_de_passe_reinitialise:"Mot de passe réinitialisé par la boutique", commande_payee:"Paiement reçu pour la commande", commande_expediee:"Commande expédiée :", commande_livree:"Commande livrée :", commande_annulee:"Commande annulée :"};
+const texteActivite = h => [ACTIVITES[h.type] || h.type, h.detail].filter(Boolean).join(" ");
+function activite(type, detail) { if (session) api("/activite", {method:"POST", body:JSON.stringify({type, detail})}).catch(() => {}); }
+async function ouvrirPaiement(reference, total) {
+  const d = $("#dPaie");
+  d.innerHTML = head("Paiement") + '<p class="note">Chargement…</p>';
+  if (!d.open) d.showModal();
+  try {
+    const info = await api("/paiement/infos");
+    if (!info.operateurs.length) { d.innerHTML = head("Commande enregistrée") + `<p>Ta commande <b>${esc(reference)}</b> est enregistrée. Le paiement n’est pas encore disponible : contacte la boutique.</p>`; return; }
+    const chiffres = s => String(s).replace(/\D/g, "");
+    const ussd = o => o.ussd ? o.ussd.replaceAll("{montant}", String(total)).replaceAll("{numero}", chiffres(o.numero)) : "";
+    d.innerHTML = head("Paiement") + `
+      <div class="pay-montant"><span>Montant à payer</span><b>${fcfa(total)}</b><small>Commande ${esc(reference)}</small></div>
+      <p class="lab">1. Choisis ton opérateur</p>
+      <div class="chips" id="ops">${info.operateurs.map((o, i) => `<button type="button" class="chip${i === 0 ? " on" : ""}" data-op="${esc(o.id)}">${esc(o.nom)}</button>`).join("")}</div>
+      <div id="etape2"></div>
+      <p class="lab">3. Confirme ton paiement</p>
+      <form id="fPaie" data-ref="${esc(reference)}">
+        <input type="hidden" name="operateur" id="opSel" value="${esc(info.operateurs[0].id)}">
+        <input name="telephone_payeur" type="tel" placeholder="Numéro avec lequel tu as payé" aria-label="Numéro utilisé pour payer" required>
+        <input name="reference_transaction" placeholder="Référence reçue par SMS" aria-label="Référence de la transaction" required>
+        <button class="btn full">J’ai payé ${fcfa(total)}</button><p class="err" id="errP"></p></form>
+      <p class="note">Nous vérifions chaque paiement avant de valider ta commande.</p>`;
+    const afficher = id => {
+      const o = info.operateurs.find(x => x.id === id), code = ussd(o);
+      $("#opSel").value = id;
+      $("#ops").querySelectorAll(".chip").forEach(c => c.classList.toggle("on", c.dataset.op === id));
+      $("#etape2").innerHTML = '<p class="lab">2. Envoie l’argent</p>' + (code
+        ? `<a class="btn full pay-go" href="tel:${encodeURIComponent(code)}">Payer ${fcfa(total)} avec ${esc(o.nom)}</a>
+           <p class="note">Appuie sur le bouton : ton téléphone ouvre le code déjà prêt et te laisse choisir la SIM.</p>
+           <div class="ussd"><code>${esc(code)}</code><button type="button" class="btn alt" data-copier="${esc(code)}">Copier</button></div>` : "") +
+        `<div class="ussd"><span>${code ? "Ou envoie" : "Envoie"} ${fcfa(total)} au <b>${esc(o.numero)}</b>${info.beneficiaire ? " (" + esc(info.beneficiaire) + ")" : ""}</span><button type="button" class="btn alt" data-copier="${esc(chiffres(o.numero))}">Copier le numéro</button></div>`;
+    };
+    $("#ops").onclick = e => { const b = e.target.closest("[data-op]"); if (b) afficher(b.dataset.op); };
+    afficher(info.operateurs[0].id);
+  } catch (x) { d.innerHTML = head("Paiement") + `<p class="err">${esc(x.message)}</p>`; }
+}
+document.addEventListener("click", async e => {
+  const c = e.target.closest("[data-copier]"); if (!c) return;
+  try { await navigator.clipboard.writeText(c.dataset.copier); c.textContent = "Copié ✔"; }
+  catch { c.textContent = "Copie impossible"; }
+});
+document.addEventListener("click", e => {
+  const b = e.target.closest("[data-payer]");
+  if (b) { $("#dCompte").close(); ouvrirPaiement(b.dataset.payer, +b.dataset.total); }
+});
+document.addEventListener("submit", async e => {
+  if (e.target.id !== "fPaie") return;
+  const btn = e.target.querySelector("button"), err = $("#errP"), f = Object.fromEntries(new FormData(e.target));
+  err.textContent = ""; btn.disabled = true;
+  try {
+    await api(`/commandes/${encodeURIComponent(e.target.dataset.ref)}/paiement`, {method:"POST", body:JSON.stringify(f)});
+    $("#dPaie").innerHTML = head("Merci !") + "<p>Ton paiement est en cours de vérification. Le statut de ta commande sera mis à jour dans « Mon compte » dès qu’il sera validé.</p>";
+  } catch (x) { err.textContent = x.message; btn.disabled = false; }
+});
+document.addEventListener("submit", async e => {
+  if (e.target.id !== "fMdp") return;
+  const btn = e.target.querySelector("button"), m = $("#errM"), f = Object.fromEntries(new FormData(e.target));
+  m.className = "err"; m.textContent = ""; btn.disabled = true;
+  try {
+    const r = await api("/auth/changer-mot-de-passe", {method:"POST", body:JSON.stringify(f)});
+    session.token = r.token; localStorage.setItem("session", JSON.stringify(session));
+    e.target.reset(); m.className = "note"; m.textContent = "Mot de passe modifié.";
+  } catch (x) { m.textContent = x.message; }
+  btn.disabled = false;
+});
+const ORDRE_TAILLES = ["XXS", "XS", "S", "M", "L", "XL", "XXL", "XXXL"];
+const triTaille = (a, b) => { const x = ORDRE_TAILLES.indexOf(a), y = ORDRE_TAILLES.indexOf(b);
+  return x >= 0 && y >= 0 ? x - y : (isNaN(a) || isNaN(b)) ? String(a).localeCompare(b) : a - b; };
+const COULEURS = {noir:"#111111", blanc:"#ffffff", rouge:"#d92d20", bleu:"#1f3dff", vert:"#157347", jaune:"#ffc400", orange:"#f97316", rose:"#ec4899", violet:"#7c3aed", gris:"#9ca3af", marron:"#7c4a2d", beige:"#e8d8b8"};
+function choisirVariante(p) { // choix de la taille puis de la couleur, avec les combinaisons en stock seulement
+  const dispo = p.variantes.filter(v => v.stock > 0);
+  const tailles = [...new Set(p.variantes.map(v => v.taille).filter(Boolean))].sort(triTaille);
+  const couleurs = [...new Set(p.variantes.map(v => v.couleur).filter(Boolean))];
+  let t = tailles.length === 1 ? tailles[0] : "", c = couleurs.length === 1 ? couleurs[0] : "";
+  const trouver = () => dispo.find(v => (!tailles.length || v.taille === t) && (!couleurs.length || v.couleur === c) && (t || !tailles.length) && (c || !couleurs.length));
+  const chip = (type, val, ok, on) => `<button type="button" class="chip${on ? " on" : ""}" data-${type}="${esc(val)}" ${ok ? "" : "disabled"}>${type === "c" && COULEURS[val.toLowerCase()] ? `<i style="background:${COULEURS[val.toLowerCase()]}"></i>` : ""}${esc(val)}</button>`;
+  const dessiner = () => {
+    $("#choix").innerHTML =
+      (tailles.length ? `<p class="lab">Taille</p><div class="chips">${tailles.map(x => chip("t", x, dispo.some(v => v.taille === x && (!c || v.couleur === c)), x === t)).join("")}</div>` : "") +
+      (couleurs.length ? `<p class="lab">Couleur</p><div class="chips">${couleurs.map(x => chip("c", x, dispo.some(v => v.couleur === x && (!t || v.taille === t)), x === c)).join("")}</div>` : "");
+    const v = trouver(); $("#pv").value = v ? v.id : ""; $("#errChoix").textContent = "";
+  };
+  $("#choix").onclick = e => {
+    const b = e.target.closest(".chip"); if (!b || b.disabled) return;
+    if (b.dataset.t !== undefined) t = t === b.dataset.t ? "" : b.dataset.t; else c = c === b.dataset.c ? "" : b.dataset.c;
+    dessiner();
+  };
+  dessiner();
+}
+
+let nonLues = 0, premiereNotif = true;
+async function sonderNotifs() {
+  if (!session) { nonLues = 0; majCompte(); return; }
+  try {
+    const r = await api("/mes-notifications");
+    if (r.non_lues > nonLues && !premiereNotif && r.notifications[0]) toast(r.notifications[0].titre, "Voir", () => ouvrirCompte());
+    nonLues = r.non_lues; premiereNotif = false; majCompte();
+  } catch { /* on réessaie au prochain passage */ }
+}
+async function afficherNotifs() {
+  try {
+    const r = await api("/mes-notifications");
+    if ($("#mesNotifs")) $("#mesNotifs").innerHTML = r.notifications.length ? "<h3 style=\"margin:16px 0 8px;font-size:16px\">Notifications</h3>" + r.notifications.slice(0, 5).map(n =>
+      `<div class="notif${n.lu ? " lue" : ""}"><b>${esc(n.titre)}</b><br>${esc(n.message)}</div>`).join("") : "";
+    if (r.non_lues) { await api("/mes-notifications/lues", {method:"POST"}); nonLues = 0; majCompte(); }
+  } catch { /* sans importance */ }
+}
+document.addEventListener("click", async e => {
+  if (e.target.closest("[data-livreur]")) { $("#dCompte").close(); $("#dPreuve").close(); ouvrirLivreurs(); }
+  if (e.target.closest("[data-guide]")) ouvrirGuide();
+  if (e.target.closest("[data-fermer-guide],[data-fermer-panier]")) { $("#dGuide").close(); $("#dPanier").close(); $("#catalogue").scrollIntoView(); }
+  if (e.target.closest("[data-compte-liv]")) { $("#dLivreur").close(); ouvrirCompte(); }
+  const p = e.target.closest("[data-preuve]"); if (!p) return;
+  try {
+    const r = await api("/ma-preuve/" + encodeURIComponent(p.dataset.preuve)), d = $("#dPreuve");
+    d.innerHTML = head("Preuve d’achat") + `<div class="recu"><b style="font-size:20px">${esc(r.boutique)}</b>
+      <p class="note">Commande ${esc(r.reference)}, passée le ${esc(new Date(r.cree_le).toLocaleString("fr-FR", {dateStyle:"long", timeStyle:"short"}))}</p>
+      <p class="code">${esc(r.code)}</p><p class="note">Code de retrait à montrer au livreur</p>
+      <p>Client : <b>${esc(r.client)}</b></p>${blocsVendeurs(r)}<p><b>Total : ${fcfa(r.total)}</b></p></div>
+      <p class="note">Le livreur peut vérifier cette preuve avec la référence et le code.</p><button class="btn full" data-livreur>Trouver un livreur</button>`;
+    d.showModal();
+  } catch (x) { toast(x.message, "OK", () => {}); }
+});
+$("#lVerif").onclick = e => { e.preventDefault(); $("#resVerif").innerHTML = ""; $("#dVerif").showModal(); };
+document.addEventListener("submit", async e => {
+  if (e.target.id !== "fVerif") return;
+  const f = Object.fromEntries(new FormData(e.target));
+  try {
+    const r = await api(`/verifier-commande?reference=${encodeURIComponent(f.reference)}&code=${encodeURIComponent(f.code)}`);
+    $("#resVerif").innerHTML = `<div class="recu"><b style="color:var(--blue)">✔ Commande payée sur ${esc(r.boutique)}</b><p>Client : <b>${esc(r.client)}</b><br>${esc(r.reference)}, passée le ${esc(new Date(r.cree_le).toLocaleString("fr-FR", {dateStyle:"long", timeStyle:"short"}))}</p>${blocsVendeurs(r)}</div>`;
+  } catch (x) { $("#resVerif").innerHTML = `<p class="err">${esc(x.message)}</p>`; }
+});
+function ouvrirGuide() {
+  const etapes = [
+    ["Choisis tes produits", "Ajoute-les au panier, avec ta taille et ta couleur pour les vêtements."],
+    ["Crée ton compte", "C’est gratuit et rapide : tu suis tes commandes et tes preuves d’achat."],
+    ["Paie par Mobile Money", "Appuie sur le bouton de paiement : ton téléphone prépare le code, il te reste à confirmer."],
+    ["Reçois ta commande", "Les produits digitaux arrivent tout de suite. Pour les autres, choisis un livreur près de chez toi : il récupère ton colis avec ta preuve d’achat."]];
+  const d = $("#dGuide");
+  d.innerHTML = head("Comment commander ?") + `<ol class="etapes2">${etapes.map(([t, x], i) => `<li style="--n:${i}"><i>${i + 1}</i><div><b>${t}</b><span class="note">${x}</span></div></li>`).join("")}</ol>
+    <button class="btn full" data-fermer-guide>Voir les produits</button>`;
+  if (!d.open) d.showModal();
+}
+function ouvrirLivreurs() {
+  const d = $("#dLivreur");
+  d.innerHTML = head("Trouver un livreur") + '<div class="liv-hero"><span>🛵</span><p>Indique où tu te trouves : on te montre les livreurs qui desservent ta zone.</p></div>' + (session
+    ? '<form id="fLiv"><label>Ville<input id="ville" name="ville" placeholder="Ta ville" autocomplete="address-level2" required></label><label>Quartier ou secteur<input id="quartier" name="quartier" placeholder="Ton quartier ou ton secteur" autocomplete="off"></label><button class="btn full">Chercher un livreur</button></form><div id="resLiv" class="livs"></div>'
+    : '<p class="note" style="margin-top:12px">Connecte-toi pour voir les livreurs de ta zone.</p><button class="btn full" data-compte-liv>Se connecter</button>');
+  if (!d.open) d.showModal();
+}
+document.addEventListener("submit", async e => {
+  if (e.target.id !== "fLiv") return;
+  const res = $("#resLiv"), v = $("#ville").value.trim(), q = $("#quartier").value.trim();
+  res.innerHTML = '<div class="sk" style="aspect-ratio:auto;height:96px"></div>'.repeat(2);
+  try {
+    const ls = await api(`/livreurs?localite=${encodeURIComponent(v)}&quartier=${encodeURIComponent(q)}`);
+    res.innerHTML = ls.length ? ls.map((l, k) => `<div class="liv" style="--n:${k}">
+      <div class="liv-t"><span class="avatar" style="width:44px;height:44px;font-size:16px">${esc(l.nom.trim().slice(0, 1).toUpperCase())}</span>
+        <div><b>${esc(l.nom)}</b><br><span class="badge${l.correspondance === "exacte" ? " ok" : ""}">${l.correspondance === "exacte" ? "Dans ta zone" : "Zone proche"}</span></div></div>
+      <span class="note">${esc(l.localites)}</span><span class="note">${l.boutique ? "Livreur de " + esc(l.boutique) : "Livreur M.D Market"}</span>
+      <div class="ligneb"><a class="btn" href="tel:${esc(l.telephone.replace(/[^\d+]/g, ""))}">Appeler</a>
+      <a class="btn alt" target="_blank" rel="noopener" href="https://wa.me/${esc(l.telephone.replace(/\D/g, ""))}">WhatsApp</a></div></div>`).join("")
+      : '<div class="vide-ec"><span>🔍</span><b>Aucun livreur trouvé</b><p class="note">Essaie avec une zone plus large, par exemple seulement la ville.</p></div>';
+  } catch (x) { res.innerHTML = `<p class="err">${esc(x.message)}</p>`; }
+});
+let CATS = [], vendeurSel = 0, vendeurNom = "", tV = 0;
+async function chargerCategoriesFront() { try { CATS = await api("/categories"); } catch { CATS = []; } }
+function afficherCategories() {
+  const nb = {}; tous.forEach(p => nb[p.categorie] = (nb[p.categorie] || 0) + 1);
+  const utiles = CATS.filter(c => nb[c.cle]);
+  $("#cats").innerHTML = utiles.map((c, i) => `<button class="cat-card" style="--n:${i}" data-cat="${esc(c.cle)}"><i>${c.icone}</i><b>${esc(c.nom)}</b><span>${nb[c.cle]} produit${nb[c.cle] > 1 ? "s" : ""}</span></button>`).join("");
+  $("#filtres").innerHTML = '<button data-t="" class="on">Tout</button>' + utiles.map(c => `<button data-t="${esc(c.cle)}">${c.icone} ${esc(c.nom)}</button>`).join("");
+}
+$("#cats").onclick = e => {
+  const b = e.target.closest("[data-cat]"); if (!b) return;
+  document.querySelector(`#filtres [data-t="${b.dataset.cat}"]`).click();
+  $("#catalogue").scrollIntoView({behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth"});
+};
+function majFiltreVendeur() { $("#chipV").innerHTML = vendeurSel ? `<span class="chipv">Vendeur : <b>${esc(vendeurNom)}</b> <button data-x aria-label="Retirer le filtre">×</button></span>` : ""; }
+$("#rechV").oninput = () => {
+  clearTimeout(tV);
+  tV = setTimeout(async () => {
+    const q = $("#rechV").value.trim(), r = $("#resV");
+    if (q.length < 2) { r.classList.add("hide"); return; }
+    try {
+      const vs = await api("/vendeurs?q=" + encodeURIComponent(q));
+      r.innerHTML = vs.length ? vs.map(v => `<button data-v="${v.id}" data-n="${esc(v.boutique)}"><b>${esc(v.boutique)}</b><br><span class="note">${esc(v.ville)}, ${v.nb_produits} produit(s)</span></button>`).join("") : '<p class="note" style="padding:10px 14px;margin:0">Aucun vendeur trouvé.</p>';
+      r.classList.remove("hide");
+    } catch { /* la recherche réessaiera à la prochaine frappe */ }
+  }, 250);
+};
+$("#resV").onclick = e => {
+  const b = e.target.closest("[data-v]"); if (!b) return;
+  vendeurSel = +b.dataset.v; vendeurNom = b.dataset.n; $("#rechV").value = ""; $("#resV").classList.add("hide");
+  majFiltreVendeur(); charger(); $("#catalogue").scrollIntoView();
+};
+$("#chipV").onclick = e => { if (e.target.closest("[data-x]")) { vendeurSel = 0; majFiltreVendeur(); charger(); } };
+function contactVendeur(g, ref) { // boutons WhatsApp et email pré-remplis avec la commande et le choix de taille ou couleur
+  const wa = String(g.whatsapp || "").replace(/\D/g, ""), nom = session ? session.nom : "";
+  const texte = `Bonjour ${g.boutique}, je suis ${nom}. Ma commande ${ref} : ${g.articles.map(a => a.texte).join(" ; ")}.`;
+  if (!wa && !g.email) return "";
+  return `<div class="contact"><span class="note">Contacter ${esc(g.boutique)}${wa ? ` (WhatsApp …${wa.slice(-4)})` : ""}</span><span>${wa ? `<a class="btn" target="_blank" rel="noopener" href="https://wa.me/${wa}?text=${encodeURIComponent(texte)}">💬 WhatsApp</a>` : ""}${g.email ? `<a class="btn alt" href="mailto:${esc(g.email)}?subject=${encodeURIComponent("Commande " + ref)}&body=${encodeURIComponent(texte)}">✉️ Email</a>` : ""}</span></div>`;
+}
+document.addEventListener("click", async e => {
+  const b = e.target.closest("[data-contact-v]"); if (!b) return;
+  if (!session) { $("#dProduit").close(); ouvrirCompte(); return; }
+  try {
+    const c = await api("/vendeurs/" + b.dataset.contactV + "/contact"), wa = String(c.whatsapp || "").replace(/\D/g, "");
+    const texte = `Bonjour ${c.boutique}, je suis ${session.nom}. Je suis intéressé(e) par « ${b.dataset.produit} » sur ${BOUTIQUE.nom}.`;
+    $("#cv").innerHTML = (wa ? `<a class="btn full" target="_blank" rel="noopener" href="https://wa.me/${wa}?text=${encodeURIComponent(texte)}">💬 WhatsApp</a>` : "") +
+      (c.email ? `<a class="btn alt full" href="mailto:${esc(c.email)}?subject=${encodeURIComponent("Question sur " + b.dataset.produit)}&body=${encodeURIComponent(texte)}">✉️ Email</a>` : "") ||
+      '<p class="note">Ce vendeur n’a pas encore renseigné de contact.</p>';
+  } catch (x) { $("#cv").innerHTML = `<p class="err">${esc(x.message)}</p>`; }
+});
+const blocsVendeurs = r => (r.groupes || []).map(g => `<div class="vbloc"><b>${esc(g.boutique)}</b>
+  <span class="note">${g.vendeur_nom && g.vendeur_nom !== g.boutique ? "Vendeur : " + esc(g.vendeur_nom) : ""}${g.ville ? " (" + esc(g.ville) + ")" : ""}</span>
+  ${g.articles.map(a => `<div>${esc(a.texte)} <span class="note">${fcfa(a.montant)}</span></div>`).join("")}${contactVendeur(g, r.reference)}</div>`).join("") || r.articles.map(a => `<div>${esc(a)}</div>`).join("");
+function badge(p) {
+  const s = stockTotal(p);
+  if (s === 0) return "";
+  if (p.type === "digital") return '<span class="badge">Livraison instantanée</span>';
+  return s <= 5 ? `<span class="badge rare">Plus que ${s}</span>` : "";
+}
+function similaires(p) {
+  const l = tous.filter(x => x.type === p.type && x.id !== p.id).slice(0, 3);
+  return l.length ? `<h3 style="margin:20px 0 8px;font-size:16px">Dans la même catégorie</h3><div class="sim">${l.map(x =>
+    `<button data-s="${x.id}"><span class="vis">${visuel(x)}</span><b>${esc(x.nom)}</b><span class="note">${fcfa(x.prix)}</span></button>`).join("")}</div>` : "";
+}
+function toast(t, bouton = "Voir le panier", action = () => ouvrirPanier()) {
+  toast.action = action;
+  const e = $("#toast");
+  e.innerHTML = `${esc(t)} <button>${esc(bouton)}</button>`;
+  e.classList.add("on"); clearTimeout(toast.t); toast.t = setTimeout(() => e.classList.remove("on"), 3500);
+}
+function synchroPanier() { // met le panier à jour si un prix change ou si un produit disparaît
+  const avant = JSON.stringify(panier);
+  panier = panier.filter(i => tous.some(p => p.id === i.produit_id)).map(i => ({...i, prix: tous.find(p => p.id === i.produit_id).prix}));
+  if (JSON.stringify(panier) !== avant) save();
+}
+$("#rech").oninput = charger;
+$("#tri").onchange = charger;
+$("#dProduit").onclick = e => { const b = e.target.closest("[data-s]"); if (b) ouvrirProduit(+b.dataset.s); };
+$("#toast").onclick = e => { if (e.target.tagName === "BUTTON") { $("#toast").classList.remove("on"); toast.action(); } };
+document.title = BOUTIQUE.nom;
+$("#nom").textContent = $("#fnom").textContent = BOUTIQUE.nom;
+$("#wa").href = $("#wa2").href = "https://wa.me/" + BOUTIQUE.whatsapp;
+$("#mail").href = "mailto:" + BOUTIQUE.email; $("#mail").textContent = BOUTIQUE.email;
+
+async function chargerPubs() {
+  try {
+    const bs = await api("/bannieres");
+    $("#pubs").innerHTML = bs.map(b => `<button class="pub" data-c="${esc(b.cible)}"><b>${esc(b.titre)}</b><span>${esc(b.texte)}</span></button>`).join("");
+    $("#pubs").querySelectorAll(".pub").forEach((el, i) => {
+      if (bs[i].image_url) el.style.backgroundImage = `linear-gradient(90deg,rgba(16,26,22,.8),rgba(16,26,22,.1)),url("${encodeURI(imgUrl(bs[i].image_url))}")`;
+    });
+    $("#pubs").hidden = !bs.length;
+  } catch { /* pas de publicité si le serveur ne répond pas */ }
+}
+$("#pubs").onclick = e => {
+  const b = e.target.closest(".pub"); if (!b || !b.dataset.c) return;
+  const [k, v] = b.dataset.c.split(":");
+  if (k === "produit" && tous.some(p => p.id === +v)) ouvrirProduit(+v);
+  else if (k === "type") {
+    document.querySelector(`#filtres [data-t="${v}"]`)?.click();
+    $("#catalogue").scrollIntoView({behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth"});
+  }
+};
+
+majCompte(); save(); charger(); chargerPubs();
+sonderNotifs(); setInterval(sonderNotifs, 30000);
+</script>
+</body>
+</html>
