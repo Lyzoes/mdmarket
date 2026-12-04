@@ -1,0 +1,438 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Administration de la boutique</title>
+<link rel="stylesheet" href="theme.css">
+</head>
+<body class="admin">
+<header class="top"><b class="logo">M.D Market</b><span class="badge">Administration</span><button class="btn alt" id="quitter" style="margin-left:auto;padding:6px 14px">Quitter</button></header>
+<div class="wrap">
+  <form id="fLogin" class="card">
+    <label>Clé API (ADMIN_API_KEY de ton fichier .env)<input type="password" id="cle" required></label>
+    <button class="btn" style="margin-top:10px">Se connecter</button>
+  </form>
+  <div id="app" class="hide">
+    <div class="tabs"><button data-t="dash" class="on">Accueil</button><button data-t="cmd">Commandes</button><button data-t="prod">Produits</button><button data-t="pub">Publicités</button><button data-t="cli">Clients</button><button data-t="liv">Livreurs</button><button data-t="pay" id="tPay">Paiements</button><button data-t="ven">Vendeurs</button></div>
+    <section id="dash">
+      <h2 class="titre" style="margin-top:0">Vue d’ensemble</h2>
+      <div class="stats" id="stats"></div>
+      <div class="card"><b>Ventes des 7 derniers jours</b><div class="barres" id="barres"></div></div>
+    </section>
+    <section id="cmd" class="hide"><div class="tw"><table><thead><tr><th>Commande</th><th>Client</th><th>Articles</th><th>Total</th><th>Statut</th></tr></thead><tbody id="cmds"></tbody></table></div></section>
+    <section id="prod" class="hide">
+      <form id="fProd" class="card">
+        <b>Ajouter un produit</b>
+        <div class="ligne">
+          <label>Nom<input name="nom" required></label>
+          <label>Type<select name="type" id="type"><option value="vetement">Avec tailles, pointures ou couleurs</option><option value="electronique">Sans variantes (stock simple)</option><option value="digital">Produit digital</option></select></label>
+          <label>Prix (FCFA)<input name="prix" type="number" min="1" required></label>
+          <label>Catégorie<select name="categorie" id="categorie"></select></label>
+        </div>
+        <label style="margin-top:10px">Description<textarea name="description" rows="2"></textarea></label>
+        <div class="ligne">
+          <label id="lStock" class="hide">Stock<input name="stock" type="number" min="0" value="0"></label>
+          <label id="lFichier" class="hide">Nom du fichier (dans fichiers_digitaux)<input name="fichier_digital" placeholder="guide.pdf"></label>
+          <label>Photo<input type="file" id="photo" accept="image/*"></label>
+        </div>
+        <button class="btn" style="margin-top:12px">Ajouter le produit</button>
+        <p class="note">Pour un vêtement, ajoute ensuite ses tailles et couleurs dans la liste ci-dessous.</p>
+      </form>
+      <div id="liste"></div>
+    </section>
+    <section id="pub" class="hide">
+      <form id="fPub" class="card">
+        <b>Nouvelle publicité</b>
+        <div class="ligne">
+          <label>Titre<input name="titre" required placeholder="Soldes sur les vêtements"></label>
+          <label>Date de fin (facultatif)<input name="fin" type="date"></label>
+        </div>
+        <label style="margin-top:10px">Texte court<input name="texte" placeholder="Jusqu’à -30 % cette semaine"></label>
+        <div class="ligne">
+          <label>Au clic, ouvrir<select name="cible" id="cible"></select></label>
+          <label>Image de fond (facultatif)<input type="file" id="photoPub" accept="image/*"></label>
+        </div>
+        <button class="btn" style="margin-top:12px">Publier</button>
+      </form>
+      <div id="listePubs"></div>
+    </section>
+    <section id="cli" class="hide">
+      <input id="rechCli" placeholder="Rechercher un client (nom, email, téléphone)" aria-label="Rechercher un client">
+      <div class="tw" style="margin-top:12px"><table><thead><tr><th>Client</th><th>Contact</th><th>Commandes</th><th>Dépensé</th><th>Dernière activité</th><th></th></tr></thead><tbody id="clients"></tbody></table></div>
+    </section>
+    <section id="liv" class="hide">
+      <form id="fLiv" class="card">
+        <b>Enregistrer un livreur</b>
+        <div class="ligne">
+          <label>Nom<input name="nom" required></label>
+          <label>Téléphone (avec l’indicatif du pays)<input name="telephone" required></label>
+        </div>
+        <label style="margin-top:10px">Localités desservies (séparées par des virgules)<input name="localites" placeholder="Ville, quartier, secteur" required></label>
+        <button class="btn" style="margin-top:12px">Enregistrer le livreur</button>
+      </form>
+      <div id="listeLiv"></div>
+    </section>
+    <section id="pay" class="hide"><div id="paiements"></div>
+      <details style="margin-top:16px"><summary style="cursor:pointer;font-weight:600">Derniers SMS reçus (validation automatique)</summary><div id="listeSms" style="margin-top:8px"></div></details></section>
+    <section id="ven" class="hide"><div id="vendeurs"></div></section>
+    <dialog id="dCli"></dialog>
+    <dialog id="dVen"></dialog>
+  </div>
+</div>
+<div id="msg" role="status"></div>
+<script>
+const API = location.protocol === "file:" || location.port === "5500" ? "http://127.0.0.1:8000" : ""; // adresse du backend
+const STATUT = {en_attente:"En attente de paiement", a_verifier:"Paiement à vérifier", paye:"Payée", expedie:"Expédiée", livre:"Livrée", annule:"Annulée"};
+const TYPES = {vetement:"Avec variantes", electronique:"Stock simple", digital:"Produit digital"};
+const ICONE = {vetement:"👕", electronique:"🔌", digital:"💾"};
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const fcfa = n => n.toLocaleString("fr-FR") + " FCFA";
+const imgUrl = u => u.startsWith("/") ? API + u : u;
+let cle = sessionStorage.getItem("cle") || "";
+
+function msg(t, erreur) {
+  const m = $("#msg"); m.textContent = t; m.className = erreur ? "err" : ""; m.style.display = "block";
+  clearTimeout(msg.t); msg.t = setTimeout(() => m.style.display = "none", 2800);
+}
+async function api(path, opts = {}) {
+  const r = await fetch(API + path, {...opts, headers:{"Content-Type":"application/json", "X-API-Key":cle}});
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(r.status === 401 ? "Clé API invalide" : typeof d.detail === "string" ? d.detail : "Vérifie les champs saisis");
+  return d;
+}
+const b64 = f => new Promise((ok, ko) => { const r = new FileReader(); r.onload = () => ok(r.result.split(",")[1]); r.onerror = ko; r.readAsDataURL(f); });
+async function envoyerImage(f) {
+  return (await api("/admin/images", {method:"POST", body:JSON.stringify({nom:f.name, data:await b64(f)})})).url;
+}
+
+async function demarrer() {
+  try { await api("/admin/commandes"); } catch (x) { msg(x.message, true); return; }
+  sessionStorage.setItem("cle", cle);
+  $("#fLogin").classList.add("hide"); $("#app").classList.remove("hide"); document.body.classList.add("connecte");
+  chargerCommandes(); chargerProduits(); chargerPubsAdmin(); chargerClients(); chargerLivreurs(); chargerPaiements(); chargerStats(); chargerVendeurs(); chargerCategories();
+}
+$("#fLogin").onsubmit = e => { e.preventDefault(); cle = $("#cle").value; demarrer(); };
+if (cle) demarrer();
+
+document.querySelector(".tabs").onclick = e => {
+  const b = e.target.closest("button"); if (!b) return;
+  document.querySelectorAll(".tabs button").forEach(x => x.classList.toggle("on", x === b));
+  ["dash", "cmd", "prod", "pub", "cli", "liv", "pay", "ven"].forEach(t => $("#" + t).classList.toggle("hide", b.dataset.t !== t));
+  if (b.dataset.t === "dash") chargerStats();
+};
+
+async function chargerCommandes() {
+  const cs = await api("/admin/commandes");
+  $("#cmds").innerHTML = cs.map(c => `<tr>
+    <td><b>${esc(c.reference)}</b><br><span class="note">${esc(c.cree_le.slice(0, 10))}</span></td>
+    <td>${esc(c.nom)}<br>${esc(c.telephone)}<br><span class="note">${esc(c.adresse)}</span></td>
+    <td>${c.articles.map(esc).join("<br>")}</td><td>${fcfa(c.total)}</td>
+    <td><select data-ref="${esc(c.reference)}" aria-label="Statut"><option value="">${STATUT[c.statut] || esc(c.statut)}</option>
+      ${["en_attente", "a_verifier"].includes(c.statut) ? "" : '<option value="expedie">Marquer expédiée</option><option value="livre">Marquer livrée</option><option value="annule">Annuler</option>'}</select></td>
+  </tr>`).join("") || '<tr><td colspan="5" class="note">Aucune commande pour le moment.</td></tr>';
+}
+$("#cmds").onchange = async e => {
+  if (!e.target.value) return;
+  try { await api(`/admin/commandes/${e.target.dataset.ref}/statut`, {method:"PATCH", body:JSON.stringify({statut:e.target.value})}); msg("Statut mis à jour"); chargerCommandes(); }
+  catch (x) { msg(x.message, true); }
+};
+
+const variantesHtml = p => `<div class="vars">${p.variantes.map(v => `<div class="ligne" data-vid="${v.id}">
+  <span>${esc([v.taille, v.couleur].filter(Boolean).join(", "))}</span><input type="number" min="0" value="${v.stock}" aria-label="Stock"><button class="btn alt" data-vsave>Enregistrer le stock</button></div>`).join("")}
+  <div class="ligne"><input placeholder="Taille" data-vt aria-label="Taille"><input placeholder="Couleur" data-vc aria-label="Couleur"><input type="number" min="0" placeholder="Stock" data-vs aria-label="Stock"><button class="btn alt" data-vadd>Ajouter</button></div>
+  <details class="lot"><summary style="cursor:pointer;font-weight:600;margin-top:10px">Ajouter plusieurs tailles et couleurs d’un coup</summary>
+    <div class="ligne"><button class="btn alt" data-preset="habits">Habits : M à XXL</button>
+      <span>Chaussures de <input type="number" min="1" max="60" value="1" style="width:72px;display:inline-block" data-pa aria-label="Première pointure"> à <input type="number" min="1" max="60" value="45" style="width:72px;display:inline-block" data-pb aria-label="Dernière pointure"></span>
+      <button class="btn alt" data-preset="chaussures">Remplir</button></div>
+    <label>Tailles (séparées par des virgules)<input data-lt placeholder="M, L, XL, XXL"></label>
+    <label>Couleurs (séparées par des virgules)<input data-lc placeholder="Noir, Blanc, Bleu"></label>
+    <label>Stock pour chaque combinaison<input type="number" min="0" value="5" data-ls></label>
+    <button class="btn" style="margin-top:10px" data-lot>Générer les variantes</button></details></div>`;
+
+async function chargerProduits() {
+  const ps = await api("/admin/produits"); majCibles(ps);
+  $("#liste").innerHTML = ps.map(p => `<div class="card pc" data-id="${p.id}">
+    <div class="th">${p.image_url ? `<img src="${esc(imgUrl(p.image_url))}" alt="">` : ICONE[p.type]}</div>
+    <div class="pb"><b>${esc(p.nom)}</b> <span class="note">${TYPES[p.type]}, ${p.boutique ? "vendeur : " + esc(p.boutique) : "M.D Market"}</span>
+      <div class="ligne"><label>Prix (FCFA)<input type="number" min="1" data-f="prix" value="${p.prix}"></label>
+        ${p.type === "electronique" ? `<label>Stock<input type="number" min="0" data-f="stock" value="${p.stock ?? 0}"></label>` : ""}
+        <label class="ck"><input type="checkbox" data-f="actif" ${p.actif ? "checked" : ""}> En vente</label></div>
+      ${p.type === "vetement" ? variantesHtml(p) : ""}
+      <div class="ligne"><button class="btn" data-save>Enregistrer</button><label class="btn alt" style="flex:0 0 auto">Changer la photo<input type="file" accept="image/*" data-img hidden></label></div>
+    </div></div>`).join("") || '<p class="note">Aucun produit. Ajoute le premier avec le formulaire ci-dessus.</p>';
+}
+$("#liste").onclick = async e => {
+  const b = e.target.closest("button"); if (!b) return;
+  const card = b.closest(".pc"), id = card.dataset.id;
+  try {
+    if (b.hasAttribute("data-save")) {
+      const body = {};
+      card.querySelectorAll("[data-f]").forEach(i => body[i.dataset.f] = i.type === "checkbox" ? i.checked : +i.value);
+      await api(`/admin/produits/${id}`, {method:"PATCH", body:JSON.stringify(body)}); msg("Produit enregistré");
+    } else if (b.hasAttribute("data-vsave")) {
+      const l = b.closest("[data-vid]");
+      await api(`/admin/variantes/${l.dataset.vid}`, {method:"PATCH", body:JSON.stringify({stock:+l.querySelector("input").value})}); msg("Stock mis à jour");
+    } else if (b.hasAttribute("data-vadd")) {
+      const l = b.parentElement, q = s => l.querySelector(s).value;
+      await api(`/admin/produits/${id}/variantes`, {method:"POST", body:JSON.stringify({taille:q("[data-vt]"), couleur:q("[data-vc]"), stock:+q("[data-vs]") || 0})});
+      await chargerProduits(); msg("Variante ajoutée");
+    }
+  } catch (x) { msg(x.message, true); }
+};
+$("#liste").onchange = async e => {
+  if (!e.target.matches("[data-img]") || !e.target.files[0]) return;
+  try {
+    const url = await envoyerImage(e.target.files[0]);
+    await api(`/admin/produits/${e.target.closest(".pc").dataset.id}`, {method:"PATCH", body:JSON.stringify({image_url:url})});
+    chargerProduits(); msg("Photo mise à jour");
+  } catch (x) { msg(x.message, true); }
+};
+
+function champsType() {
+  $("#lStock").classList.toggle("hide", $("#type").value !== "electronique");
+  $("#lFichier").classList.toggle("hide", $("#type").value !== "digital");
+}
+$("#type").onchange = champsType; champsType();
+$("#fProd").onsubmit = async e => {
+  e.preventDefault();
+  const f = Object.fromEntries(new FormData(e.target)), t = f.type;
+  const body = {nom:f.nom, description:f.description, type:t, prix:+f.prix, categorie:f.categorie};
+  if (t === "electronique") body.stock = +f.stock || 0;
+  if (t === "digital") body.fichier_digital = f.fichier_digital.trim();
+  try {
+    const photo = $("#photo").files[0];
+    if (photo) body.image_url = await envoyerImage(photo);
+    await api("/admin/produits", {method:"POST", body:JSON.stringify(body)});
+    e.target.reset(); champsType(); chargerProduits(); msg("Produit ajouté");
+  } catch (x) { msg(x.message, true); }
+};
+
+function majCibles(ps) {
+  $("#cible").innerHTML = '<option value="">Rien (simple annonce)</option><optgroup label="Une catégorie">' +
+    Object.entries(TYPES).map(([k, v]) => `<option value="type:${k}">${v}</option>`).join("") +
+    '</optgroup><optgroup label="Un produit">' +
+    ps.filter(p => p.actif).map(p => `<option value="produit:${p.id}">${esc(p.nom)}</option>`).join("") + "</optgroup>";
+}
+async function chargerPubsAdmin() {
+  const bs = await api("/admin/bannieres");
+  $("#listePubs").innerHTML = bs.map(b => `<div class="card" data-id="${b.id}"><div class="ligne" style="margin:0">
+    <div style="flex:1 1 220px"><b>${esc(b.titre)}</b><br><span class="note">${esc(b.texte)}${b.fin ? " (jusqu’au " + esc(b.fin) + ")" : ""}</span></div>
+    <label class="ck"><input type="checkbox" data-act ${b.actif ? "checked" : ""}> Affichée</label><button class="btn alt" data-del>Supprimer</button></div></div>`).join("") ||
+    '<p class="note">Aucune publicité pour le moment.</p>';
+}
+$("#listePubs").onclick = async e => {
+  if (!e.target.matches("[data-del]") || !confirm("Supprimer cette publicité ?")) return;
+  try { await api(`/admin/bannieres/${e.target.closest(".card").dataset.id}`, {method:"DELETE"}); chargerPubsAdmin(); }
+  catch (x) { msg(x.message, true); }
+};
+$("#listePubs").onchange = async e => {
+  if (!e.target.matches("[data-act]")) return;
+  try { await api(`/admin/bannieres/${e.target.closest(".card").dataset.id}`, {method:"PATCH", body:JSON.stringify({actif:e.target.checked})}); msg("Enregistré"); }
+  catch (x) { msg(x.message, true); }
+};
+$("#fPub").onsubmit = async e => {
+  e.preventDefault();
+  const f = Object.fromEntries(new FormData(e.target)), body = {titre:f.titre, texte:f.texte, cible:f.cible, fin:f.fin};
+  try {
+    const photo = $("#photoPub").files[0];
+    if (photo) body.image_url = await envoyerImage(photo);
+    await api("/admin/bannieres", {method:"POST", body:JSON.stringify(body)});
+    e.target.reset(); chargerPubsAdmin(); msg("Publicité publiée");
+  } catch (x) { msg(x.message, true); }
+};
+
+const ACT = {inscription:"Création du compte", connexion:"Connexion", produit_vu:"A consulté", panier_ajout:"A ajouté au panier :", commande_creee:"Commande créée :", paiement_declare:"Paiement déclaré pour la commande", paiement_refuse:"Paiement refusé pour la commande", mot_de_passe_change:"Mot de passe modifié", mot_de_passe_reinitialise:"Mot de passe réinitialisé par la boutique", commande_payee:"Paiement reçu pour la commande", commande_expediee:"Commande expédiée :", commande_livree:"Commande livrée :", commande_annulee:"Commande annulée :"};
+const quand = d => d ? new Date(d).toLocaleString("fr-FR", {dateStyle:"short", timeStyle:"short"}) : "Jamais";
+let CLIENTS = [];
+async function chargerClients() { CLIENTS = await api("/admin/clients"); afficherClients(); }
+function afficherClients() {
+  const q = $("#rechCli").value.toLowerCase();
+  const l = CLIENTS.filter(c => [c.nom, c.email, c.telephone].join(" ").toLowerCase().includes(q));
+  $("#clients").innerHTML = l.map(c => `<tr><td><b>${esc(c.nom)}</b><br><span class="note">Inscrit le ${esc(quand(c.cree_le))}</span></td>
+    <td>${esc(c.email)}<br>${esc(c.telephone)}</td><td>${c.nb_commandes}</td><td>${fcfa(c.total_depense)}</td><td>${esc(quand(c.derniere_activite))}</td>
+    <td><button class="btn alt" data-voir="${c.id}">Voir</button></td></tr>`).join("") || '<tr><td colspan="6" class="note">Aucun client pour le moment.</td></tr>';
+}
+$("#rechCli").oninput = afficherClients;
+$("#clients").onclick = async e => {
+  const b = e.target.closest("[data-voir]"); if (!b) return;
+  try {
+    const d = await api("/admin/clients/" + b.dataset.voir), c = d.client, dlg = $("#dCli");
+    dlg.innerHTML = `<div style="display:flex;justify-content:space-between;gap:10px"><h2 style="margin:0">${esc(c.nom)}</h2><button class="btn alt" data-fermer>Fermer</button></div>
+      <p>${esc(c.email)}<br>${esc(c.telephone)}<br><span class="note">Inscrit le ${esc(quand(c.cree_le))}</span></p>
+      <button class="btn alt" data-reset="${c.id}">Réinitialiser son mot de passe</button>
+      <h3>Commandes (${d.commandes.length})</h3>` +
+      (d.commandes.map(o => `<div class="card"><b>${esc(o.reference)}</b> <span class="note">${esc(STATUT[o.statut] || o.statut)}, ${esc(quand(o.cree_le))}</span><br>${o.articles.map(esc).join("<br>")}<br>${fcfa(o.total)}${o.adresse ? `<br><span class="note">${esc(o.adresse)}</span>` : ""}</div>`).join("") || '<p class="note">Aucune commande.</p>') +
+      "<h3>Historique des activités</h3>" +
+      (d.activites.map(a => `<div class="note">${esc(quand(a.cree_le))} : ${esc(ACT[a.type] || a.type)} ${esc(a.detail)}</div>`).join("") || '<p class="note">Aucune activité.</p>');
+    dlg.showModal();
+  } catch (x) { msg(x.message, true); }
+};
+document.addEventListener("click", e => { if (e.target.matches("[data-fermer]")) e.target.closest("dialog").close(); });
+
+async function chargerLivreurs() {
+  const ls = await api("/admin/livreurs");
+  $("#listeLiv").innerHTML = ls.map(l => `<div class="card" data-id="${l.id}"><b>${esc(l.nom)}</b> <span class="note">${l.boutique ? "Livreur de " + esc(l.boutique) : "Livreur M.D Market"}</span>
+    <div class="ligne"><label>Téléphone<input data-f="telephone" value="${esc(l.telephone)}"></label><label>Localités<input data-f="localites" value="${esc(l.localites)}"></label>
+    <label class="ck"><input type="checkbox" data-f="actif" ${l.actif ? "checked" : ""}> Disponible</label></div>
+    <div class="ligne"><button class="btn" data-lsave>Enregistrer</button><button class="btn alt" data-ldel>Supprimer</button></div></div>`).join("") || '<p class="note">Aucun livreur enregistré.</p>';
+}
+$("#listeLiv").onclick = async e => {
+  const b = e.target.closest("button"); if (!b) return;
+  const card = b.closest(".card"), id = card.dataset.id;
+  try {
+    if (b.hasAttribute("data-lsave")) {
+      const body = {};
+      card.querySelectorAll("[data-f]").forEach(i => body[i.dataset.f] = i.type === "checkbox" ? i.checked : i.value);
+      await api("/admin/livreurs/" + id, {method:"PATCH", body:JSON.stringify(body)}); msg("Livreur enregistré");
+    } else if (b.hasAttribute("data-ldel") && confirm("Supprimer ce livreur ?")) {
+      await api("/admin/livreurs/" + id, {method:"DELETE"}); chargerLivreurs();
+    }
+  } catch (x) { msg(x.message, true); }
+};
+$("#fLiv").onsubmit = async e => {
+  e.preventDefault();
+  try {
+    await api("/admin/livreurs", {method:"POST", body:JSON.stringify(Object.fromEntries(new FormData(e.target)))});
+    e.target.reset(); chargerLivreurs(); msg("Livreur ajouté");
+  } catch (x) { msg(x.message, true); }
+};
+
+const OPS = {orange:"Orange Money", moov:"Moov Money", telecel:"Telecel Money"};
+async function chargerPaiements() {
+  const ps = await api("/admin/paiements"), att = ps.filter(p => p.statut === "a_verifier");
+  $("#tPay").textContent = "Paiements" + (att.length ? ` (${att.length})` : ""); chargerSms();
+  $("#paiements").innerHTML = ps.map(p => `<div class="card" data-id="${p.id}">
+    <b>${esc(p.reference)}</b> <span class="note">${esc(p.client_nom)}, ${esc(quand(p.cree_le))}</span><br>
+    Montant attendu : <b>${fcfa(p.total)}</b><br>
+    ${esc(OPS[p.operateur] || p.operateur)} depuis le ${esc(p.telephone_payeur)}, référence <b>${esc(p.reference_transaction)}</b>
+    ${p.statut === "a_verifier"
+      ? '<div class="ligne"><button class="btn" data-ok>Valider le paiement</button><button class="btn alt" data-ko>Refuser</button></div><p class="note">Vérifie le montant et la référence dans ton application Mobile Money avant de valider.</p>'
+      : `<br><span class="note">${({valide:"Paiement validé", valide_auto:"Validé automatiquement (SMS)", refuse:"Paiement refusé"})[p.statut] || esc(p.statut)}</span>`}</div>`).join("") ||
+    '<p class="note">Aucun paiement déclaré pour le moment.</p>';
+}
+$("#paiements").onclick = async e => {
+  const b = e.target.closest("[data-ok],[data-ko]"); if (!b) return;
+  const id = b.closest(".card").dataset.id, ok = b.hasAttribute("data-ok");
+  if (ok && !confirm("Confirmes-tu avoir bien reçu cet argent sur ton compte Mobile Money ?")) return;
+  try {
+    await api(`/admin/paiements/${id}/${ok ? "valider" : "refuser"}`, {method:"POST"});
+    msg(ok ? "Paiement validé" : "Paiement refusé"); chargerPaiements(); chargerCommandes(); chargerClients();
+  } catch (x) { msg(x.message, true); }
+};
+
+document.addEventListener("click", async e => {
+  const b = e.target.closest("[data-reset]"); if (!b) return;
+  if (!confirm("Créer un mot de passe temporaire pour ce client ? Son ancien mot de passe ne fonctionnera plus.")) return;
+  try {
+    const r = await api(`/admin/clients/${b.dataset.reset}/reinitialiser-mot-de-passe`, {method:"POST"});
+    prompt("Mot de passe temporaire à envoyer au client (copie-le). Il pourra le changer dans Mon compte :", r.mot_de_passe_temporaire);
+  } catch (x) { msg(x.message, true); }
+});
+
+$("#liste").addEventListener("click", async e => { // génération des tailles et couleurs en lot
+  const b = e.target.closest("[data-preset],[data-lot]"); if (!b) return;
+  const box = b.closest(".lot"), card = b.closest(".pc"), q = s => box.querySelector(s);
+  if (b.dataset.preset === "habits") q("[data-lt]").value = "M, L, XL, XXL";
+  else if (b.dataset.preset === "chaussures") {
+    const a = +q("[data-pa]").value, z = +q("[data-pb]").value;
+    q("[data-lt]").value = Array.from({length: Math.max(0, z - a + 1)}, (_, i) => a + i).join(", ");
+  } else {
+    try {
+      const r = await api(`/admin/produits/${card.dataset.id}/variantes/lot`, {method:"POST", body:JSON.stringify({tailles:q("[data-lt]").value.split(","), couleurs:q("[data-lc]").value.split(","), stock:+q("[data-ls]").value || 0})});
+      await chargerProduits(); msg(r.ajoutees + " variante(s) ajoutée(s)");
+    } catch (x) { msg(x.message, true); }
+  }
+});
+
+async function chargerSms() {
+  try {
+    const l = await api("/admin/sms");
+    $("#listeSms").innerHTML = l.map(s => `<div class="card"><span class="note">${esc(quand(s.recu_le))}, de ${esc(s.expediteur)}${s.utilise ? " (utilisé)" : ""}</span><br>${esc(s.texte)}</div>`).join("") ||
+      '<p class="note">Aucun SMS reçu pour le moment.</p>';
+  } catch (x) { /* la liste reste vide */ }
+}
+
+function animer(el, fin, unite) { // compteur qui monte jusqu'à la valeur
+  const fmt = v => Math.round(v).toLocaleString("fr-FR") + unite;
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches || !fin) { el.textContent = fmt(fin); return; }
+  const t0 = performance.now(), duree = 800;
+  const pas = t => { const k = Math.min(1, (t - t0) / duree); el.textContent = fmt(fin * (1 - Math.pow(1 - k, 3))); if (k < 1) requestAnimationFrame(pas); };
+  requestAnimationFrame(pas);
+}
+async function chargerStats() {
+  try {
+    const [cmds, clis, pays, prods] = await Promise.all([api("/admin/commandes"), api("/admin/clients"), api("/admin/paiements"), api("/admin/produits")]);
+    const payees = cmds.filter(c => ["paye", "expedie", "livre"].includes(c.statut));
+    const cartes = [
+      ["Chiffre d’affaires", payees.reduce((s, c) => s + c.total, 0), " FCFA", ""],
+      ["Commandes", cmds.length, "", ""],
+      ["Paiements à vérifier", pays.filter(p => p.statut === "a_verifier").length, "", "pay"],
+      ["Clients", clis.length, "", ""],
+      ["Produits en vente", prods.filter(p => p.actif).length, "", ""]];
+    $("#stats").innerHTML = cartes.map(([t, v, u, go], i) => {
+      const attr = `class="stat${go ? " go" : ""}${go && v ? " alerte" : ""}" style="--n:${i}"`;
+      const corps = `<span>${t}</span><b data-val="${v}" data-u="${u}">0</b>`;
+      return go ? `<button ${attr} data-go="${go}">${corps}</button>` : `<div ${attr}>${corps}</div>`;
+    }).join("");
+    document.querySelectorAll("#stats [data-val]").forEach(el => animer(el, +el.dataset.val, el.dataset.u));
+    const jours = Array.from({length: 7}, (_, i) => { const d = new Date(); d.setDate(d.getDate() - (6 - i)); return d.toISOString().slice(0, 10); });
+    const vals = jours.map(j => payees.filter(c => c.cree_le.slice(0, 10) === j).reduce((s, c) => s + c.total, 0)), max = Math.max(...vals, 1);
+    $("#barres").innerHTML = jours.map((j, i) => `<div class="barre"><i style="--h:${Math.round(vals[i] / max * 100)}%;--n:${i}" title="${fcfa(vals[i])}"></i><span>${new Date(j).toLocaleDateString("fr-FR", {weekday: "short"})}</span></div>`).join("");
+  } catch (x) { /* le tableau de bord reste vide */ }
+}
+$("#stats").onclick = e => { const b = e.target.closest("[data-go]"); if (b) document.querySelector(`.tabs [data-t="${b.dataset.go}"]`).click(); };
+$("#quitter").onclick = () => { sessionStorage.removeItem("cle"); location.reload(); };
+
+async function chargerCategories() {
+  try {
+    const cs = await fetch(API + "/categories").then(r => r.json());
+    $("#categorie").innerHTML = cs.map(c => `<option value="${esc(c.cle)}">${c.icone} ${esc(c.nom)}</option>`).join("");
+  } catch (x) { /* liste vide */ }
+}
+const STATUT_V = {brouillon:"Brouillon", en_attente:"À examiner", accepte:"Actif", refuse:"Refusé", suspendu:"Suspendu"};
+async function chargerVendeurs() {
+  const vs = await api("/admin/vendeurs"), att = vs.filter(v => v.statut === "en_attente").length;
+  document.querySelector('.tabs [data-t="ven"]').textContent = "Vendeurs" + (att ? ` (${att})` : "");
+  $("#vendeurs").innerHTML = vs.map(v => `<div class="card" data-id="${v.id}">
+    <div class="cmde-t"><b>${esc(v.boutique || "(sans nom)")}</b><span class="pill ${esc(v.statut)}">${esc(STATUT_V[v.statut] || v.statut)}</span></div>
+    <p class="note" style="margin:6px 0">${esc(v.ville)}${v.adresse ? ", " + esc(v.adresse) : ""} | ${esc(v.telephone)} | ${esc(v.compte_email)}</p>
+    <div class="ligne" style="margin-top:6px"><span><b>${v.nb_produits}</b> produit(s) en vente, ${fcfa(v.valeur_catalogue)}</span><span><b>${v.nb_ventes}</b> vente(s), ${fcfa(v.total_ventes)}</span><span><b>${v.nb_clients}</b> client(s)</span><span>À verser : <b>${fcfa(v.a_verser)}</b></span></div>
+    <div class="ligne"><button class="btn alt" data-vvoir="${v.id}">Voir la fiche</button>
+      ${v.statut === "en_attente" ? `<button class="btn" data-vacc="${v.id}">Accepter</button><button class="btn alt" data-vref="${v.id}">Refuser</button>` : ""}</div></div>`).join("") || '<p class="note">Aucun vendeur pour le moment.</p>';
+}
+async function actionVendeur(url, corps, ok) {
+  try { await api(url, {method:"POST", body:corps ? JSON.stringify(corps) : undefined}); msg(ok); chargerVendeurs(); const d = $("#dVen"); if (d.open) d.close(); }
+  catch (x) { msg(x.message, true); }
+}
+document.addEventListener("click", async e => {
+  const b = e.target.closest("[data-vvoir],[data-vacc],[data-vref],[data-vsus],[data-vreac],[data-vverse]"); if (!b) return;
+  const id = b.dataset.vvoir || b.dataset.vacc || b.dataset.vref || b.dataset.vsus || b.dataset.vreac || b.dataset.vverse;
+  if (b.dataset.vacc) return actionVendeur(`/admin/vendeurs/${id}/accepter`, null, "Vendeur accepté");
+  if (b.dataset.vref) { const motif = prompt("Motif du refus (le vendeur le verra) :"); if (motif === null) return; return actionVendeur(`/admin/vendeurs/${id}/refuser`, {motif}, "Demande refusée"); }
+  if (b.dataset.vsus) return confirm("Suspendre ce vendeur ? Ses produits disparaîtront de la boutique.") && actionVendeur(`/admin/vendeurs/${id}/suspendre`, null, "Vendeur suspendu");
+  if (b.dataset.vreac) return actionVendeur(`/admin/vendeurs/${id}/reactiver`, null, "Vendeur réactivé");
+  if (b.dataset.vverse) {
+    if (!confirm("Confirmes-tu avoir versé cette somme au vendeur ?")) return;
+    try { await api(`/admin/versements/${id}/verse`, {method:"POST"}); msg("Versement marqué comme effectué"); chargerVendeurs(); $("#dVen").close(); } catch (x) { msg(x.message, true); }
+    return;
+  }
+  try {
+    const d = await api("/admin/vendeurs/" + id), v = d.vendeur, dlg = $("#dVen");
+    dlg.innerHTML = `<div style="display:flex;justify-content:space-between;gap:10px"><h2 style="margin:0">${esc(v.boutique || "(sans nom)")}</h2><button class="btn alt" data-fermer>Fermer</button></div>
+      <p><span class="pill ${esc(v.statut)}">${esc(STATUT_V[v.statut] || v.statut)}</span>${v.motif ? ` <span class="note">Motif : ${esc(v.motif)}</span>` : ""}</p>
+      <p>${esc(v.description)}</p>
+      <p><b>Emplacement :</b> ${esc(v.ville)}${v.adresse ? ", " + esc(v.adresse) : ""}<br><b>Téléphone :</b> ${esc(v.telephone)}<br><b>Discussion clients (WhatsApp) :</b> ${esc(v.whatsapp)}<br><b>Email boutique :</b> ${esc(v.email_pro || "non renseigné")}<br>
+      <b>Compte :</b> ${esc(v.compte_nom)}, ${esc(v.compte_email)}, ${esc(v.compte_tel)}<br><b>Paiement :</b> ${esc(OPS[v.moyen_paiement] || v.moyen_paiement)}, ${esc(v.numero_compte)} (${esc(v.nom_compte)})</p>
+      <div class="ligne">${v.statut === "en_attente" ? `<button class="btn" data-vacc="${v.id}">Accepter</button><button class="btn alt" data-vref="${v.id}">Refuser</button>` : ""}
+        ${v.statut === "accepte" ? `<button class="btn alt" data-vsus="${v.id}">Suspendre</button>` : ""}${v.statut === "suspendu" ? `<button class="btn" data-vreac="${v.id}">Réactiver</button>` : ""}</div>
+      <h3>Produits (${d.produits.length})</h3>` + (d.produits.length ? `<div class="tw"><table><thead><tr><th>Produit</th><th>Prix</th><th>Stock</th><th>État</th></tr></thead><tbody>${d.produits.map(p => `<tr><td>${esc(p.nom)}</td><td>${fcfa(p.prix)}</td><td>${p.type === "vetement" ? "variantes" : p.stock ?? 0}</td><td>${p.actif ? "En vente" : "Désactivé"}</td></tr>`).join("")}</tbody></table></div>` : '<p class="note">Aucun produit.</p>') +
+      `<h3>Versements</h3>` + (d.versements.map(x => `<div class="card"><b>${fcfa(x.net)}</b> <span class="note">(ventes ${fcfa(x.brut)}, commission ${fcfa(x.commission)}) ${esc(quand(x.cree_le))}</span>
+        ${x.statut === "a_verser" ? `<div class="ligne"><button class="btn" data-vverse="${x.id}">Marquer comme versé</button></div>` : `<br><span class="note">Versé le ${esc(quand(x.verse_le))}</span>`}</div>`).join("") || '<p class="note">Aucun versement pour le moment.</p>');
+    dlg.showModal();
+  } catch (x) { msg(x.message, true); }
+});
+</script>
+</body>
+</html>
