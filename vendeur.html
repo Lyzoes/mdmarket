@@ -1,0 +1,280 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Espace vendeur | M.D Market</title>
+<link rel="stylesheet" href="theme.css">
+</head>
+<body class="admin">
+<header class="top"><b class="logo">M.D Market</b><span class="badge">Espace vendeur</span>
+  <a class="btn alt" href="./" style="margin-left:auto;padding:6px 14px">Retour à la boutique</a>
+  <button class="btn alt" id="quitter" style="padding:6px 14px">Se déconnecter</button></header>
+<div class="wrap">
+  <div id="accueil" class="hide">
+    <form id="fConnexion" class="card" style="max-width:440px;margin:6vh auto 0">
+      <h2 style="margin-top:0">Connexion vendeur</h2>
+      <label>Email<input name="email" type="email" autocomplete="email" required></label>
+      <label>Mot de passe<input name="mot_de_passe" type="password" autocomplete="current-password" required></label>
+      <button class="btn full">Se connecter</button><p class="err" id="errC"></p>
+      <p class="note">Pas encore de compte ? <a href="#" data-mode="ins">Créer un compte</a></p>
+    </form>
+    <form id="fInscription" class="card hide" style="max-width:440px;margin:6vh auto 0">
+      <h2 style="margin-top:0">Créer mon compte</h2>
+      <label>Nom complet<input name="nom" autocomplete="name" minlength="2" required></label>
+      <label>Email<input name="email" type="email" autocomplete="email" required></label>
+      <label>Téléphone<input name="telephone" type="tel" autocomplete="tel" minlength="6" required></label>
+      <label>Mot de passe (8 caractères minimum)<input name="mot_de_passe" type="password" autocomplete="new-password" minlength="8" required></label>
+      <label style="display:flex;gap:8px;align-items:flex-start;font-weight:400"><input type="checkbox" name="conditions" required style="width:auto;margin-top:4px"><span>J’accepte les <a href="legal.html#cgv" target="_blank">conditions de vente</a> et la <a href="legal.html#confidentialite" target="_blank">politique de confidentialité</a>.</span></label>
+      <button class="btn full">Créer mon compte</button><p class="err" id="errI"></p>
+      <p class="note">Déjà un compte ? <a href="#" data-mode="con">Se connecter</a></p>
+    </form>
+  </div>
+  <div id="app" class="hide">
+    <div class="tabs" id="tabs"></div>
+    <section id="v-etat"></section>
+    <section id="v-profil" class="hide"></section>
+    <section id="v-produits" class="hide"></section>
+    <section id="v-livreurs" class="hide"></section>
+    <section id="v-contact" class="hide"></section>
+  </div>
+</div>
+<div id="msg" role="status"></div>
+<script>
+const API = location.protocol === "file:" || location.port === "5500" ? "http://127.0.0.1:8000" : "";
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const fcfa = n => Number(n).toLocaleString("fr-FR") + " FCFA";
+const imgUrl = u => u.startsWith("/") ? API + u : u;
+let session = JSON.parse(localStorage.getItem("session") || "null"), CATS = [], NOMCAT = {}, PROFIL = null, INFO = {};
+
+function msg(t, erreur) {
+  const m = $("#msg"); m.textContent = t; m.className = erreur ? "err" : ""; m.style.display = "block";
+  clearTimeout(msg.t); msg.t = setTimeout(() => m.style.display = "none", 3000);
+}
+async function api(path, opts = {}) {
+  const r = await fetch(API + path, {...opts, headers:{"Content-Type":"application/json", ...(session ? {Authorization:"Bearer " + session.token} : {})}});
+  const d = await r.json().catch(() => ({}));
+  if (r.status === 401 && session && !path.startsWith("/auth/")) quitter();
+  if (!r.ok) throw new Error(typeof d.detail === "string" ? d.detail : "Vérifie les champs saisis.");
+  return d;
+}
+function quitter() { session = null; localStorage.removeItem("session"); demarrer(); }
+$("#quitter").onclick = async () => { try { await api("/auth/deconnexion", {method:"POST"}); } catch { /* déconnexion locale */ } quitter(); };
+
+document.addEventListener("click", e => {
+  const m = e.target.closest("[data-mode]"); if (!m) return;
+  e.preventDefault();
+  $("#fConnexion").classList.toggle("hide", m.dataset.mode !== "con");
+  $("#fInscription").classList.toggle("hide", m.dataset.mode !== "ins");
+});
+for (const [id, url, err] of [["#fConnexion", "/auth/connexion", "#errC"], ["#fInscription", "/auth/inscription", "#errI"]]) {
+  $(id).onsubmit = async e => {
+    e.preventDefault(); $(err).textContent = "";
+    try {
+      const r = await api(url, {method:"POST", body:JSON.stringify(Object.fromEntries(new FormData(e.target)))});
+      session = {token:r.token, nom:r.nom}; localStorage.setItem("session", JSON.stringify(session)); demarrer();
+    } catch (x) { $(err).textContent = x.message; }
+  };
+}
+
+function afficher(t) {
+  document.querySelectorAll("#tabs button").forEach(b => b.classList.toggle("on", b.dataset.t === t));
+  ["etat", "profil", "produits", "livreurs", "contact"].forEach(x => $("#v-" + x).classList.toggle("hide", x !== t));
+}
+$("#tabs").onclick = e => { const b = e.target.closest("button"); if (b) afficher(b.dataset.t); };
+
+async function demarrer() {
+  $("#accueil").classList.toggle("hide", !!session);
+  $("#app").classList.toggle("hide", !session);
+  document.body.classList.toggle("connecte", !!session);
+  if (!session) return;
+  try {
+    CATS = await fetch(API + "/categories").then(r => r.json());
+    CATS.forEach(c => NOMCAT[c.cle] = c.nom);
+    INFO = await api("/vendeur/profil"); PROFIL = INFO.profil;
+    const ok = PROFIL && PROFIL.statut === "accepte";
+    const onglets = [["etat", "Accueil"], ["profil", "Mon profil"], ...(ok ? [["produits", "Mes produits"], ["livreurs", "Mes livreurs"]] : []), ["contact", "Contacter M.D Market"]];
+    $("#tabs").innerHTML = onglets.map(([t, n]) => `<button data-t="${t}">${n}</button>`).join("");
+    afficher("etat");
+    rendreProfil(); rendreContact();
+    if (ok) { rendreProduits(); rendreLivreurs(); }
+    await rendreEtat();
+  } catch (x) { msg(x.message, true); }
+}
+
+async function rendreEtat() {
+  const p = PROFIL, s = p ? p.statut : "brouillon";
+  const [type, texte] = {
+    brouillon: ["info", p ? "Ton profil est enregistré. Envoie ta demande pour que M.D Market l’examine." : "Bienvenue ! Remplis d’abord ton profil vendeur, puis envoie ta demande."],
+    en_attente: ["info", "Ta demande est en cours d’examen par M.D Market. Tu seras notifié dès qu’elle sera traitée."],
+    refuse: ["err", "Ta demande a été refusée" + (p && p.motif ? " : " + p.motif : ".") + " Corrige ton profil puis renvoie-la."],
+    suspendu: ["err", "Ton espace vendeur est suspendu. Contacte M.D Market."],
+    accepte: ["ok", "Ton espace vendeur est actif : tu peux vendre sur M.D Market."]}[s];
+  let html = `<h2 class="titre" style="margin-top:0">Accueil vendeur</h2><div class="banner ${type}">${esc(texte)}</div>`;
+  if (p && ["brouillon", "refuse"].includes(s)) html += '<button class="btn" id="envoyer">Envoyer ma demande à M.D Market</button>';
+  if (s === "accepte") {
+    const r = await api("/vendeur/resume"), pct = Math.round(r.en_cours / r.objectif * 100);
+    html += `<div class="stats"><div class="stat" style="--n:0"><span>Ventes</span><b>${r.ventes}</b></div>
+      <div class="stat" style="--n:1"><span>Chiffre d’affaires</span><b>${fcfa(r.montant_ventes)}</b></div>
+      <div class="stat" style="--n:2"><span>Commission M.D Market</span><b>${r.commission} %</b></div></div>
+      <div class="card"><b>Prochain versement</b>
+        <p class="note">${r.en_cours} vente(s) sur ${r.objectif} (${fcfa(r.montant_en_cours)}). Après ${r.objectif} ventes, M.D Market te verse le total moins ${r.commission} % de commission.</p>
+        <div class="prog"><i style="width:${pct}%"></i></div></div>
+      <h3>Mes versements</h3>` + (r.versements.map(v => `<div class="card"><div class="cmde-t"><b>${fcfa(v.net)} à recevoir</b><span class="pill ${v.statut === "verse" ? "paye" : "en_attente"}">${v.statut === "verse" ? "Versé" : "En préparation"}</span></div>
+        <span class="note">Ventes : ${fcfa(v.brut)}, commission : ${fcfa(v.commission)}, vers ${esc(v.moyen)} ${esc(v.numero_compte)}</span></div>`).join("") || '<p class="note">Aucun versement pour le moment.</p>');
+  }
+  $("#v-etat").innerHTML = html;
+}
+$("#v-etat").onclick = async e => {
+  if (e.target.id !== "envoyer") return;
+  try { await api("/vendeur/demande", {method:"POST"}); msg("Demande envoyée"); demarrer(); } catch (x) { msg(x.message, true); }
+};
+
+function rendreProfil() {
+  const p = PROFIL || {}, v = k => esc(p[k] || "");
+  const champ = (k, t, extra = "") => `<label>${t}<input name="${k}" value="${v(k)}" ${extra}></label>`;
+  $("#v-profil").innerHTML = `<h2 class="titre" style="margin-top:0">Mon profil vendeur</h2><form id="fProfil" class="card">
+    <b>Ma boutique</b>
+    <div class="ligne">${champ("boutique", "Nom de la boutique", "required minlength=2")}${champ("ville", "Ville", "required")}</div>
+    ${champ("adresse", "Emplacement de la boutique (adresse, quartier, repère)")}
+    <label>Description<textarea name="description" rows="2">${v("description")}</textarea></label>
+    <b style="display:block;margin-top:16px">Contacts</b>
+    <div class="ligne">${champ("telephone", "Téléphone de la boutique", "type=tel autocomplete=off required")}${champ("whatsapp", "Numéro de discussion avec les clients (WhatsApp)", "type=tel autocomplete=off required")}</div>
+    ${champ("email_pro", "Email de la boutique (conseillé : les clients pourront t’écrire)", "type=email")}
+    <b style="display:block;margin-top:16px">Mon paiement</b>
+    <p class="note">M.D Market te verse tes gains sur ce compte, après chaque ${INFO.ventes_par_versement || 5} ventes, commission de ${INFO.commission || 20} % déduite.</p>
+    <div class="ligne"><label>Moyen de paiement<select name="moyen_paiement">${[["orange", "Orange Money"], ["moov", "Moov Money"], ["telecel", "Telecel Money"], ["autre", "Autre (banque, virement)"]].map(([k, n]) => `<option value="${k}"${p.moyen_paiement === k ? " selected" : ""}>${n}</option>`).join("")}</select></label>
+    ${champ("numero_compte", "Numéro de compte", "required")}${champ("nom_compte", "Nom du titulaire du compte", "required")}</div>
+    <button class="btn" style="margin-top:14px">Enregistrer mon profil</button></form>`;
+  $("#fProfil").onsubmit = async e => {
+    e.preventDefault();
+    try { await api("/vendeur/profil", {method:"PUT", body:JSON.stringify(Object.fromEntries(new FormData(e.target)))}); msg("Profil enregistré"); demarrer(); }
+    catch (x) { msg(x.message, true); }
+  };
+}
+
+function rendreContact() {
+  const c = INFO.contact_admin || {}, wa = String(c.whatsapp || "").replace(/\D/g, "");
+  $("#v-contact").innerHTML = `<h2 class="titre" style="margin-top:0">Contacter M.D Market</h2><div class="card">
+    <p>Une question, un souci avec une commande ou un paiement ? Écris à l’équipe.</p>
+    <div class="ligne">${wa ? `<a class="btn" target="_blank" rel="noopener" href="https://wa.me/${wa}?text=${encodeURIComponent("Bonjour M.D Market, je suis vendeur : " + (PROFIL && PROFIL.boutique || session.nom))}">💬 WhatsApp</a>` : ""}${c.email ? `<a class="btn alt" href="mailto:${esc(c.email)}">✉️ Email</a>` : ""}</div>
+    ${wa || c.email ? "" : '<p class="note">Les contacts de M.D Market ne sont pas encore configurés.</p>'}</div>`;
+}
+
+/* ---------- Produits ---------- */
+const b64 = f => new Promise((ok, ko) => { const r = new FileReader(); r.onload = () => ok(r.result.split(",")[1]); r.onerror = ko; r.readAsDataURL(f); });
+async function envoyerImage(f) { return (await api("/vendeur/images", {method:"POST", body:JSON.stringify({nom:f.name, data:await b64(f)})})).url; }
+const champsType = () => $("#lStock").classList.toggle("hide", $("#type").value !== "electronique");
+
+function rendreProduits() {
+  $("#v-produits").innerHTML = `<h2 class="titre" style="margin-top:0">Mes produits</h2>
+    <form id="fProd" class="card"><b>Ajouter un produit</b>
+      <div class="ligne"><label>Nom<input name="nom" required></label>
+        <label>Catégorie<select name="categorie">${CATS.map(c => `<option value="${esc(c.cle)}">${c.icone} ${esc(c.nom)}</option>`).join("")}</select></label>
+        <label>Prix (FCFA)<input name="prix" type="number" min="1" required></label></div>
+      <div class="ligne"><label>Type de produit<select name="type" id="type"><option value="vetement">Avec tailles, pointures ou couleurs</option><option value="electronique">Sans variantes (stock simple)</option></select></label>
+        <label id="lStock" class="hide">Stock<input name="stock" type="number" min="0" value="1"></label>
+        <label>Photo<input type="file" id="photo" accept="image/*"></label></div>
+      <label>Description<textarea name="description" rows="2"></textarea></label>
+      <button class="btn" style="margin-top:12px">Ajouter le produit</button>
+      <p class="note">Pour un produit avec variantes, ajoute ensuite ses tailles, pointures et couleurs dans la liste.</p></form><div id="liste"></div>`;
+  $("#type").onchange = champsType; champsType();
+  $("#fProd").onsubmit = async e => {
+    e.preventDefault();
+    const f = Object.fromEntries(new FormData(e.target)), body = {nom:f.nom, description:f.description, categorie:f.categorie, type:f.type, prix:+f.prix};
+    if (f.type === "electronique") body.stock = +f.stock || 0;
+    try {
+      const photo = $("#photo").files[0];
+      if (photo) body.image_url = await envoyerImage(photo);
+      await api("/vendeur/produits", {method:"POST", body:JSON.stringify(body)});
+      e.target.reset(); champsType(); chargerProduits(); msg("Produit ajouté");
+    } catch (x) { msg(x.message, true); }
+  };
+  chargerProduits();
+}
+const variantesHtml = p => `<div class="vars">${p.variantes.map(v => `<div class="ligne" data-vid="${v.id}"><span>${esc([v.taille, v.couleur].filter(Boolean).join(", "))}</span><input type="number" min="0" value="${v.stock}" aria-label="Stock"><button class="btn alt" data-vsave>Enregistrer le stock</button></div>`).join("")}
+  <details class="lot"><summary style="cursor:pointer;font-weight:600;margin-top:10px">Ajouter des tailles, pointures et couleurs</summary>
+    <div class="ligne"><button class="btn alt" data-preset="habits">Habits : M à XXL</button>
+      <span>Pointures de <input type="number" min="1" max="60" value="1" style="width:72px;display:inline-block" data-pa aria-label="Première pointure"> à <input type="number" min="1" max="60" value="45" style="width:72px;display:inline-block" data-pb aria-label="Dernière pointure"></span>
+      <button class="btn alt" data-preset="chaussures">Remplir</button></div>
+    <label>Tailles ou pointures (séparées par des virgules)<input data-lt placeholder="M, L, XL, XXL"></label>
+    <label>Couleurs (séparées par des virgules)<input data-lc placeholder="Noir, Blanc, Bleu"></label>
+    <label>Stock pour chaque combinaison<input type="number" min="0" value="5" data-ls></label>
+    <button class="btn" style="margin-top:10px" data-lot>Générer les variantes</button></details></div>`;
+async function chargerProduits() {
+  const ps = await api("/vendeur/produits");
+  $("#liste").innerHTML = ps.map(p => `<div class="card pc" data-id="${p.id}"><div class="th">${p.image_url ? `<img src="${esc(imgUrl(p.image_url))}" alt="">` : "📦"}</div><div class="pb">
+    <b>${esc(p.nom)}</b> <span class="note">${esc(NOMCAT[p.categorie] || "")}</span> ${p.actif ? "" : '<span class="pill annule">Désactivé</span>'}
+    <div class="ligne"><label>Prix (FCFA)<input type="number" min="1" data-f="prix" value="${p.prix}"></label>
+      ${p.type === "electronique" ? `<label>Stock<input type="number" min="0" data-f="stock" value="${p.stock ?? 0}"></label>` : ""}
+      <label class="ck"><input type="checkbox" data-f="actif" ${p.actif ? "checked" : ""}> En vente</label></div>
+    ${p.type === "vetement" ? variantesHtml(p) : ""}
+    <div class="ligne"><button class="btn" data-save>Enregistrer</button><label class="btn alt" style="flex:0 0 auto">Changer la photo<input type="file" accept="image/*" data-img hidden></label></div></div></div>`).join("") || '<p class="note">Aucun produit pour le moment.</p>';
+}
+$("#v-produits").addEventListener("click", async e => {
+  const b = e.target.closest("button"), card = b && b.closest(".pc"); if (!card) return;
+  const id = card.dataset.id, box = b.closest(".lot"), q = s => box.querySelector(s);
+  try {
+    if (b.hasAttribute("data-save")) {
+      const body = {}; card.querySelectorAll("[data-f]").forEach(i => body[i.dataset.f] = i.type === "checkbox" ? i.checked : +i.value);
+      await api(`/vendeur/produits/${id}`, {method:"PATCH", body:JSON.stringify(body)}); msg("Produit enregistré"); chargerProduits();
+    } else if (b.hasAttribute("data-vsave")) {
+      const l = b.closest("[data-vid]");
+      await api(`/vendeur/variantes/${l.dataset.vid}`, {method:"PATCH", body:JSON.stringify({stock:+l.querySelector("input").value})}); msg("Stock mis à jour");
+    } else if (b.dataset.preset === "habits") q("[data-lt]").value = "M, L, XL, XXL";
+    else if (b.dataset.preset === "chaussures") {
+      const a = +q("[data-pa]").value, z = +q("[data-pb]").value;
+      q("[data-lt]").value = Array.from({length: Math.max(0, z - a + 1)}, (_, i) => a + i).join(", ");
+    } else if (b.hasAttribute("data-lot")) {
+      const r = await api(`/vendeur/produits/${id}/variantes/lot`, {method:"POST", body:JSON.stringify({tailles:q("[data-lt]").value.split(","), couleurs:q("[data-lc]").value.split(","), stock:+q("[data-ls]").value || 0})});
+      await chargerProduits(); msg(r.ajoutees + " variante(s) ajoutée(s)");
+    }
+  } catch (x) { msg(x.message, true); }
+});
+$("#v-produits").addEventListener("change", async e => {
+  if (!e.target.matches("[data-img]") || !e.target.files[0]) return;
+  try {
+    const url = await envoyerImage(e.target.files[0]);
+    await api(`/vendeur/produits/${e.target.closest(".pc").dataset.id}`, {method:"PATCH", body:JSON.stringify({image_url:url})});
+    chargerProduits(); msg("Photo mise à jour");
+  } catch (x) { msg(x.message, true); }
+});
+/* ---------- Livreurs ---------- */
+function rendreLivreurs() {
+  $("#v-livreurs").innerHTML = `<h2 class="titre" style="margin-top:0">Mes livreurs</h2>
+    <p class="note" style="margin-bottom:12px">Les livreurs que tu enregistres apparaissent dans la recherche de livreurs des clients, selon les localités que tu indiques.</p>
+    <form id="fLiv" class="card"><b>Ajouter un livreur</b>
+      <div class="ligne"><label>Nom<input name="nom" required></label><label>Téléphone (avec l’indicatif du pays)<input name="telephone" type="tel" required></label></div>
+      <label style="margin-top:10px">Localités desservies (séparées par des virgules)<input name="localites" placeholder="Ville, quartier, secteur" required></label>
+      <button class="btn" style="margin-top:12px">Enregistrer le livreur</button></form><div id="listeLiv"></div>`;
+  $("#fLiv").onsubmit = async e => {
+    e.preventDefault();
+    try { await api("/vendeur/livreurs", {method:"POST", body:JSON.stringify(Object.fromEntries(new FormData(e.target)))}); e.target.reset(); chargerLivreurs(); msg("Livreur ajouté"); }
+    catch (x) { msg(x.message, true); }
+  };
+  chargerLivreurs();
+}
+async function chargerLivreurs() {
+  const ls = await api("/vendeur/livreurs");
+  $("#listeLiv").innerHTML = ls.map(l => `<div class="card" data-id="${l.id}"><b>${esc(l.nom)}</b> ${l.actif ? "" : '<span class="pill annule">Indisponible</span>'}
+    <div class="ligne"><label>Téléphone<input data-f="telephone" value="${esc(l.telephone)}"></label><label>Localités<input data-f="localites" value="${esc(l.localites)}"></label>
+      <label class="ck"><input type="checkbox" data-f="actif" ${l.actif ? "checked" : ""}> Disponible</label></div>
+    <div class="ligne"><button class="btn" data-lsave>Enregistrer</button><button class="btn alt" data-ldel>Supprimer</button></div></div>`).join("") || '<p class="note">Aucun livreur enregistré pour le moment.</p>';
+}
+$("#v-livreurs").addEventListener("click", async e => {
+  const b = e.target.closest("button"), card = b && b.closest(".card[data-id]"); if (!card) return;
+  const id = card.dataset.id;
+  try {
+    if (b.hasAttribute("data-lsave")) {
+      const body = {}; card.querySelectorAll("[data-f]").forEach(i => body[i.dataset.f] = i.type === "checkbox" ? i.checked : i.value);
+      await api("/vendeur/livreurs/" + id, {method:"PATCH", body:JSON.stringify(body)}); msg("Livreur enregistré"); chargerLivreurs();
+    } else if (b.hasAttribute("data-ldel") && confirm("Supprimer ce livreur ?")) {
+      await api("/vendeur/livreurs/" + id, {method:"DELETE"}); chargerLivreurs();
+    }
+  } catch (x) { msg(x.message, true); }
+});
+demarrer();
+</script>
+</body>
+</html>
